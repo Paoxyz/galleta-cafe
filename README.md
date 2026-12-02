@@ -4,8 +4,9 @@
 1. Copy the `galleta-cafe` folder to `C:\xampp\htdocs\`.
 2. Start **Apache** and **MySQL** in XAMPP.
 3. Open http://localhost/phpmyadmin → **Import** → choose `database/pink_cafe_db.sql` → Go.
-4. Visit http://localhost/galleta-cafe/ (internet needed for the Tailwind and Chart.js CDNs).
-5. If your folder name or DB password differs, edit `config/app.php`.
+   - If you already have an existing database and want to preserve data, import `database/migrate.sql` instead.
+4. Visit http://localhost/galleta-cafe/
+5. Optional: copy `config/env.example.php` to `config/env.php` to customize DB credentials, base path, or set `env => 'production'`.
 
 ## Default logins (password for all: `password`)
 | Role | Email |
@@ -14,12 +15,14 @@
 | Server | server@galleta.cafe |
 | Customer | customer@galleta.cafe |
 
-Change these passwords before going live.
+Change these passwords before going live (from **My Profile** or **Admin → Employees**).
 
-## Replacing menu items, prices, photos
-Admin → **Products**: edit name, price, description, availability, featured/best-seller flags, and upload a JPG/PNG/WEBP (max 2 MB). Items without a photo show a pink fallback tile. Old orders keep their original prices.
-Cafe name, tagline, tax/service rates and payment methods are rows in the `cafe_settings` table (edit in phpMyAdmin). The logo is `assets/images/logo/logo.jpg`.
-Guests can order without logging in and receive a short order number such as `ALEX-4821`, based on their serving nickname. Signed-in customers can track orders from **My Orders**.
+## Key features
+- **Menu & Customization**: Search, category filter, drink options (Hot/Iced, Regular/Large, sugar level, add-ons), and live stock validation.
+- **Checkout & Promos**: Dine-in table numbers (supports QR links like `menu.php?table=Table+5`), promo codes (`WELCOME10`, `SWEET20`, `SENIOR20`), GCash/Card reference numbers, guest orders without polluting customer accounts, and downloadable order tickets.
+- **Order Tracking & Self-Service**: Token/nickname-protected order lookup, pending order cancellation (with stock restore), profile editing, and password reset.
+- **Server Order Board**: Smart background polling (won't wipe typed input), Web Audio new-order chime, upfront "Mark paid" action, atomic status transitions, and printable 80mm receipts.
+- **Admin Suite**: Paid-sales dashboard with low-stock alerts, paginated order management with detail/override/refund controls, product & inventory management, promo code manager, staff/customer CRUD, CSV sales reports, settings, and activity log.
 
 ## Structure
-`config/app.php` (DB, helpers, CSRF, roles) · `includes/layout.php` (shared UI) · root = customer pages · `server/board.php` · `admin/*`.
+`config/app.php` (DB, helpers, CSRF, cart, promos, roles) · `includes/layout.php` (shared UI) · root = customer/auth pages · `server/board.php` · `admin/*`.

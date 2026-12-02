@@ -1,56 +1,378 @@
 <?php
 // Galleta Café – core config & helpers
 date_default_timezone_set('Asia/Manila');
-session_start();
-const BASE = '/galleta-cafe';            // folder name inside htdocs
-const DB_HOST='localhost', DB_NAME='pink_cafe_db', DB_USER='root', DB_PASS='';
-function db(): PDO { static $p; return $p ??= new PDO('mysql:host='.DB_HOST.';dbname='.DB_NAME.';charset=utf8mb4',DB_USER,DB_PASS,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]); }
-function e($s){ return htmlspecialchars((string)$s, ENT_QUOTES); }
-function money($n){ return '₱'.number_format((float)$n,2); }
-function go($p){ header('Location: '.BASE.'/'.$p); exit; }
-function csrf(){ $_SESSION['csrf'] ??= bin2hex(random_bytes(16)); return '<input type="hidden" name="csrf" value="'.$_SESSION['csrf'].'">'; }
-function check_csrf(){ if(($_POST['csrf']??'')!==($_SESSION['csrf']??'x')){ http_response_code(419); die('Invalid session token. Go back and retry.'); } }
-function user(){ return $_SESSION['user'] ?? null; }
-function require_role(array $roles){ $u=user(); if(!$u){ go('login.php'); } if(!in_array($u['role'],$roles)){ http_response_code(403); die('Access denied.'); } }
-function flash($m=null,$t='ok'){ if($m){ $_SESSION['flash']=[$m,$t]; return; } $f=$_SESSION['flash']??null; unset($_SESSION['flash']); return $f; }
-function setting($k,$d=''){ static $s; $s ??= db()->query('SELECT k,v FROM cafe_settings')->fetchAll(PDO::FETCH_KEY_PAIR); return $s[$k] ?? $d; }
-function log_act($a){ $u=user(); db()->prepare('INSERT INTO activity_logs(user_id,action) VALUES(?,?)')->execute([$u['id']??null,$a]); }
-function cafe_photo($name){
-  $photos=[
-    'Spanish Latte'=>'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=900&q=85',
-    'Caramel Macchiato'=>'https://images.unsplash.com/photo-1461023058943-07fcbe16d735?auto=format&fit=crop&w=900&q=85',
-    'Iced Americano'=>'https://images.unsplash.com/photo-1517701604599-bb29b565090c?auto=format&fit=crop&w=900&q=85',
-    'Cafe Latte'=>'https://images.unsplash.com/photo-1541167760496-1628856ab772?auto=format&fit=crop&w=900&q=85',
-    'Vanilla Latte'=>'https://images.unsplash.com/photo-1570968915860-54d5c301fa9f?auto=format&fit=crop&w=900&q=85',
-    'Cappuccino'=>'https://images.unsplash.com/photo-1572442388796-11668a67e53d?auto=format&fit=crop&w=900&q=85',
-    'Matcha Latte'=>'https://images.unsplash.com/photo-1536256263959-770b48d82b0a?auto=format&fit=crop&w=900&q=85',
-    'Strawberry Milk'=>'https://images.unsplash.com/photo-1553787499-6f9133860278?auto=format&fit=crop&w=900&q=85',
-    'Chocolate Milk'=>'https://images.unsplash.com/photo-1544787219-7f47ccb76574?auto=format&fit=crop&w=900&q=85',
-    'Blueberry Soda'=>'https://images.unsplash.com/photo-1461023058943-07fcbe16d735?auto=format&fit=crop&w=900&q=85',
-    'Classic Milk Tea'=>'https://images.unsplash.com/photo-1558857563-b371033873b8?auto=format&fit=crop&w=900&q=85',
-    'Wintermelon Milk Tea'=>'https://images.unsplash.com/photo-1525385133512-2f3bdd039054?auto=format&fit=crop&w=900&q=85',
-    'Okinawa Milk Tea'=>'https://images.unsplash.com/photo-1558857563-b371033873b8?auto=format&fit=crop&w=900&q=85',
-    'Brown Sugar Milk Tea'=>'https://images.unsplash.com/photo-1558857563-b371033873b8?auto=format&fit=crop&w=900&q=85',
-    'Java Chip Frappe'=>'https://images.unsplash.com/photo-1572490122747-3968b75cc699?auto=format&fit=crop&w=900&q=85',
-    'Strawberry Frappe'=>'https://images.unsplash.com/photo-1551024709-8f23befc6f87?auto=format&fit=crop&w=900&q=85',
-    'Cookies and Cream Frappe'=>'https://images.unsplash.com/photo-1579954115545-a95591f28bfc?auto=format&fit=crop&w=900&q=85',
-    'Butter Croissant'=>'https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&w=900&q=85',
-    'Chocolate Croissant'=>'https://images.unsplash.com/photo-1623334044303-241021148842?auto=format&fit=crop&w=900&q=85',
-    'Cinnamon Roll'=>'https://images.unsplash.com/photo-1509365465985-25d11c17e812?auto=format&fit=crop&w=900&q=85',
-    'Strawberry Cheesecake'=>'https://images.unsplash.com/photo-1565958011703-44f9829ba187?auto=format&fit=crop&w=900&q=85',
-    'Chocolate Cake'=>'https://images.unsplash.com/photo-1578985545062-69928b1d9587?auto=format&fit=crop&w=900&q=85',
-    'Blueberry Cheesecake'=>'https://images.unsplash.com/photo-1533134242443-d4fd215305ad?auto=format&fit=crop&w=900&q=85',
-    'Chicken Alfredo'=>'https://images.unsplash.com/photo-1473093295043-cdd812d0e601?auto=format&fit=crop&w=900&q=85',
-    'Carbonara'=>'https://images.unsplash.com/photo-1555949258-eb67b1ef0ceb?auto=format&fit=crop&w=900&q=85',
-    'Chicken Sandwich'=>'https://images.unsplash.com/photo-1528735602780-2552fd46c7af?auto=format&fit=crop&w=900&q=85',
-    'French Fries'=>'https://images.unsplash.com/photo-1573080496219-bb080dd4f877?auto=format&fit=crop&w=900&q=85',
-    'Nachos'=>'https://images.unsplash.com/photo-1513456852971-30c0b8199d4d?auto=format&fit=crop&w=900&q=85',
-    'Mozzarella Sticks'=>'https://images.unsplash.com/photo-1548340748-6d2b7d7da280?auto=format&fit=crop&w=900&q=85'
-  ];
-  return $photos[$name]??'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=900&q=85';
+
+$__env = is_file(__DIR__.'/env.php') ? (array)require __DIR__.'/env.php' : [];
+define('BASE', (string)($__env['base'] ?? '/galleta-cafe'));
+define('DB_HOST', (string)($__env['db_host'] ?? 'localhost'));
+define('DB_NAME', (string)($__env['db_name'] ?? 'pink_cafe_db'));
+define('DB_USER', (string)($__env['db_user'] ?? 'root'));
+define('DB_PASS', (string)($__env['db_pass'] ?? ''));
+define('APP_ENV', (string)($__env['env'] ?? 'local'));
+
+if (session_status() === PHP_SESSION_NONE) {
+  $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+    || (($_SERVER['SERVER_PORT'] ?? null) == 443);
+  session_set_cookie_params([
+    'lifetime' => 0,
+    'path' => '/',
+    'secure' => $isHttps,
+    'httponly' => true,
+    'samesite' => 'Lax',
+  ]);
+  session_start();
 }
-function img($p,$class='w-full h-40 object-cover'){
-  if($p['image'] && is_file(__DIR__.'/../assets/uploads/'.$p['image'])) return '<img src="'.BASE.'/assets/uploads/'.e($p['image']).'" class="'.e($class).'" alt="'.e($p['name']).'" loading="lazy">';
-  $photo=cafe_photo($p['name']);
-  return '<img src="'.e($photo).'" onerror="this.onerror=null;this.src=\''.e(cafe_photo('Spanish Latte')).'\';" class="'.e($class).'" alt="'.e($p['name']).'" loading="lazy">';
+
+// Capture QR table parameter if provided in URL (e.g. menu.php?table=Table+5)
+if (isset($_GET['table']) && trim((string)$_GET['table']) !== '') {
+  $_SESSION['table_no'] = substr(trim((string)$_GET['table']), 0, 20);
+}
+
+function db(): PDO {
+  static $p;
+  return $p ??= new PDO(
+    'mysql:host='.DB_HOST.';dbname='.DB_NAME.';charset=utf8mb4',
+    DB_USER,
+    DB_PASS,
+    [
+      PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+      PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+    ]
+  );
+}
+
+function e($s): string { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
+
+function currency_symbol(): string {
+  $code = strtoupper(trim((string)setting('currency', 'PHP')));
+  $map = ['PHP' => '₱', 'USD' => '$', 'EUR' => '€', 'GBP' => '£', 'JPY' => '¥', 'KRW' => '₩'];
+  return $map[$code] ?? ($code ? $code.' ' : '₱');
+}
+
+function money($n): string { return currency_symbol().number_format((float)$n, 2); }
+
+function go($p): void { header('Location: '.BASE.'/'.$p); exit; }
+
+function csrf_token(): string {
+  $_SESSION['csrf'] ??= bin2hex(random_bytes(16));
+  return $_SESSION['csrf'];
+}
+
+function csrf(): string { return '<input type="hidden" name="csrf" value="'.e(csrf_token()).'">'; }
+
+function check_csrf(): void {
+  $sent = (string)($_POST['csrf'] ?? '');
+  $expected = (string)($_SESSION['csrf'] ?? '');
+  if (!$expected || !hash_equals($expected, $sent)) {
+    http_response_code(419);
+    die('Invalid session token. Go back and retry.');
+  }
+}
+
+function user(): ?array { return $_SESSION['user'] ?? null; }
+
+function require_role(array $roles): void {
+  $u = user();
+  if (!$u) go('login.php');
+  if (!in_array($u['role'], $roles, true)) {
+    http_response_code(403);
+    die('Access denied.');
+  }
+}
+
+function flash($m = null, $t = 'ok') {
+  if ($m !== null) { $_SESSION['flash'] = [$m, $t]; return; }
+  $f = $_SESSION['flash'] ?? null;
+  unset($_SESSION['flash']);
+  return $f;
+}
+
+function setting($k, $d = '') {
+  static $s;
+  if ($s === null) {
+    $s = db()->query('SELECT k,v FROM cafe_settings')->fetchAll(PDO::FETCH_KEY_PAIR);
+  }
+  return $s[$k] ?? $d;
+}
+
+function log_act($a): void {
+  $u = user();
+  db()->prepare('INSERT INTO activity_logs(user_id,action) VALUES(?,?)')->execute([$u['id'] ?? null, substr((string)$a, 0, 255)]);
+}
+
+function cafe_photo($name): string {
+  $photos = [
+    'Spanish Latte' => 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=900&q=85',
+    'Caramel Macchiato' => 'https://images.unsplash.com/photo-1461023058943-07fcbe16d735?auto=format&fit=crop&w=900&q=85',
+    'Iced Americano' => 'https://images.unsplash.com/photo-1517701604599-bb29b565090c?auto=format&fit=crop&w=900&q=85',
+    'Cafe Latte' => 'https://images.unsplash.com/photo-1541167760496-1628856ab772?auto=format&fit=crop&w=900&q=85',
+    'Vanilla Latte' => 'https://images.unsplash.com/photo-1570968915860-54d5c301fa9f?auto=format&fit=crop&w=900&q=85',
+    'Cappuccino' => 'https://images.unsplash.com/photo-1572442388796-11668a67e53d?auto=format&fit=crop&w=900&q=85',
+    'Matcha Latte' => 'https://images.unsplash.com/photo-1536256263959-770b48d82b0a?auto=format&fit=crop&w=900&q=85',
+    'Strawberry Milk' => 'https://images.unsplash.com/photo-1553787499-6f9133860278?auto=format&fit=crop&w=900&q=85',
+    'Chocolate Milk' => 'https://images.unsplash.com/photo-1544787219-7f47ccb76574?auto=format&fit=crop&w=900&q=85',
+    'Blueberry Soda' => 'https://images.unsplash.com/photo-1461023058943-07fcbe16d735?auto=format&fit=crop&w=900&q=85',
+    'Classic Milk Tea' => 'https://images.unsplash.com/photo-1558857563-b371033873b8?auto=format&fit=crop&w=900&q=85',
+    'Wintermelon Milk Tea' => 'https://images.unsplash.com/photo-1525385133512-2f3bdd039054?auto=format&fit=crop&w=900&q=85',
+    'Okinawa Milk Tea' => 'https://images.unsplash.com/photo-1558857563-b371033873b8?auto=format&fit=crop&w=900&q=85',
+    'Brown Sugar Milk Tea' => 'https://images.unsplash.com/photo-1558857563-b371033873b8?auto=format&fit=crop&w=900&q=85',
+    'Java Chip Frappe' => 'https://images.unsplash.com/photo-1572490122747-3968b75cc699?auto=format&fit=crop&w=900&q=85',
+    'Strawberry Frappe' => 'https://images.unsplash.com/photo-1551024709-8f23befc6f87?auto=format&fit=crop&w=900&q=85',
+    'Cookies and Cream Frappe' => 'https://images.unsplash.com/photo-1579954115545-a95591f28bfc?auto=format&fit=crop&w=900&q=85',
+    'Butter Croissant' => 'https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&w=900&q=85',
+    'Chocolate Croissant' => 'https://images.unsplash.com/photo-1623334044303-241021148842?auto=format&fit=crop&w=900&q=85',
+    'Cinnamon Roll' => 'https://images.unsplash.com/photo-1509365465985-25d11c17e812?auto=format&fit=crop&w=900&q=85',
+    'Strawberry Cheesecake' => 'https://images.unsplash.com/photo-1565958011703-44f9829ba187?auto=format&fit=crop&w=900&q=85',
+    'Chocolate Cake' => 'https://images.unsplash.com/photo-1578985545062-69928b1d9587?auto=format&fit=crop&w=900&q=85',
+    'Blueberry Cheesecake' => 'https://images.unsplash.com/photo-1533134242443-d4fd215305ad?auto=format&fit=crop&w=900&q=85',
+    'Chicken Alfredo' => 'https://images.unsplash.com/photo-1473093295043-cdd812d0e601?auto=format&fit=crop&w=900&q=85',
+    'Carbonara' => 'https://images.unsplash.com/photo-1555949258-eb67b1ef0ceb?auto=format&fit=crop&w=900&q=85',
+    'Chicken Sandwich' => 'https://images.unsplash.com/photo-1528735602780-2552fd46c7af?auto=format&fit=crop&w=900&q=85',
+    'French Fries' => 'https://images.unsplash.com/photo-1573080496219-bb080dd4f877?auto=format&fit=crop&w=900&q=85',
+    'Nachos' => 'https://images.unsplash.com/photo-1513456852971-30c0b8199d4d?auto=format&fit=crop&w=900&q=85',
+    'Mozzarella Sticks' => 'https://images.unsplash.com/photo-1548340748-6d2b7d7da280?auto=format&fit=crop&w=900&q=85',
+  ];
+  return $photos[$name] ?? (BASE.'/assets/images/hero/hero-coffee.jpg');
+}
+
+function img(array $p, $class = 'w-full h-40 object-cover'): string {
+  $name = (string)($p['name'] ?? $p['product_name'] ?? 'Café item');
+  $localFallback = BASE.'/assets/images/hero/hero-coffee.jpg';
+  if (!empty($p['image']) && is_file(__DIR__.'/../assets/uploads/'.$p['image'])) {
+    return '<img src="'.BASE.'/assets/uploads/'.e($p['image']).'" onerror="this.onerror=null;this.src=\''.e($localFallback).'\';" class="'.e($class).'" alt="'.e($name).'" loading="lazy">';
+  }
+  $photo = cafe_photo($name);
+  return '<img src="'.e($photo).'" onerror="this.onerror=null;this.src=\''.e($localFallback).'\';" class="'.e($class).'" alt="'.e($name).'" loading="lazy">';
+}
+
+// --- Drink customization options ---
+function drink_option_catalog(): array {
+  return [
+    'temp' => ['Iced' => 0, 'Hot' => 0],
+    'size' => ['Regular' => 0, 'Large' => 20],
+    'sugar' => ['100%' => 0, '75%' => 0, '50%' => 0, '25%' => 0, '0%' => 0],
+    'addons' => [
+      'Extra Espresso Shot' => 30,
+      'Oat Milk' => 35,
+      'Whipped Cream' => 20,
+      'Boba Pearls' => 20,
+      'Caramel Drizzle' => 15,
+    ],
+  ];
+}
+
+function parse_drink_options(array $src): array {
+  $cat = drink_option_catalog();
+  $parts = [];
+  $extra = 0.0;
+  $temp = (string)($src['opt_temp'] ?? '');
+  if ($temp && isset($cat['temp'][$temp])) {
+    $parts[] = $temp;
+    $extra += $cat['temp'][$temp];
+  }
+  $size = (string)($src['opt_size'] ?? '');
+  if ($size && isset($cat['size'][$size])) {
+    $parts[] = $size;
+    $extra += $cat['size'][$size];
+  }
+  $sugar = (string)($src['opt_sugar'] ?? '');
+  if ($sugar && isset($cat['sugar'][$sugar])) {
+    $parts[] = $sugar.' sugar';
+    $extra += $cat['sugar'][$sugar];
+  }
+  $addons = is_array($src['opt_addons'] ?? null) ? $src['opt_addons'] : [];
+  $pickedAddons = [];
+  foreach ($addons as $a) {
+    $a = (string)$a;
+    if (isset($cat['addons'][$a])) {
+      $pickedAddons[] = $a;
+      $extra += $cat['addons'][$a];
+    }
+  }
+  sort($pickedAddons);
+  foreach ($pickedAddons as $a) $parts[] = '+'.$a;
+  return ['text' => implode(' · ', $parts), 'extra' => round($extra, 2)];
+}
+
+// --- Cart helpers (supports legacy int format & line-item array format) ---
+function cart_raw(): array {
+  $_SESSION['cart'] ??= [];
+  $normalized = [];
+  foreach ($_SESSION['cart'] as $k => $v) {
+    if (is_int($v) || is_numeric($v)) {
+      $pid = (int)$k;
+      $qty = (int)$v;
+      if ($pid > 0 && $qty > 0) {
+        $normalized[(string)$pid] = ['product_id' => $pid, 'qty' => $qty, 'options' => '', 'extra' => 0.0];
+      }
+    } elseif (is_array($v) && !empty($v['product_id']) && !empty($v['qty'])) {
+      $normalized[(string)$k] = [
+        'product_id' => (int)$v['product_id'],
+        'qty' => max(1, (int)$v['qty']),
+        'options' => (string)($v['options'] ?? ''),
+        'extra' => (float)($v['extra'] ?? 0),
+      ];
+    }
+  }
+  $_SESSION['cart'] = $normalized;
+  return $normalized;
+}
+
+function cart_line_key(int $productId, string $optionsText = ''): string {
+  return $optionsText === '' ? (string)$productId : $productId.'|'.substr(md5($optionsText), 0, 10);
+}
+
+function cart_count(): int {
+  $sum = 0;
+  foreach (cart_raw() as $line) $sum += $line['qty'];
+  return $sum;
+}
+
+function cart_product_qty(int $productId): int {
+  $sum = 0;
+  foreach (cart_raw() as $line) {
+    if ($line['product_id'] === $productId) $sum += $line['qty'];
+  }
+  return $sum;
+}
+
+function cart_load_items(bool $availableOnly = false): array {
+  $raw = cart_raw();
+  if (!$raw) return ['items' => [], 'subtotal' => 0.0, 'removed' => []];
+  $ids = array_values(array_unique(array_map(fn($l) => $l['product_id'], $raw)));
+  $in = implode(',', array_fill(0, count($ids), '?'));
+  $sql = "SELECT * FROM products WHERE id IN ($in)";
+  $s = db()->prepare($sql);
+  $s->execute($ids);
+  $byId = [];
+  foreach ($s->fetchAll() as $p) $byId[(int)$p['id']] = $p;
+
+  $items = [];
+  $removed = [];
+  $sub = 0.0;
+  foreach ($raw as $key => $line) {
+    $p = $byId[$line['product_id']] ?? null;
+    if (!$p) {
+      unset($_SESSION['cart'][$key]);
+      continue;
+    }
+    $outOfStock = ($p['stock_qty'] !== null && (int)$p['stock_qty'] <= 0);
+    if ($availableOnly && (!$p['available'] || $outOfStock)) {
+      $removed[] = $p['name'];
+      continue;
+    }
+    $qty = $line['qty'];
+    if ($p['stock_qty'] !== null && $qty > (int)$p['stock_qty'] && (int)$p['stock_qty'] > 0) {
+      $qty = (int)$p['stock_qty'];
+      $_SESSION['cart'][$key]['qty'] = $qty;
+    }
+    $unitPrice = round((float)$p['price'] + (float)$line['extra'], 2);
+    $lineTotal = round($unitPrice * $qty, 2);
+    $sub += $lineTotal;
+    $items[] = [
+      'key' => $key,
+      'id' => (int)$p['id'],
+      'name' => $p['name'],
+      'image' => $p['image'],
+      'base_price' => (float)$p['price'],
+      'extra' => (float)$line['extra'],
+      'unit_price' => $unitPrice,
+      'qty' => $qty,
+      'line_total' => $lineTotal,
+      'options' => $line['options'],
+      'available' => (int)$p['available'],
+      'stock_qty' => $p['stock_qty'],
+    ];
+  }
+  return ['items' => $items, 'subtotal' => round($sub, 2), 'removed' => $removed];
+}
+
+// --- Promo helpers ---
+function find_valid_promo(string $code, float $subtotal): array {
+  $code = strtoupper(trim($code));
+  if ($code === '') return ['promo' => null, 'discount' => 0.0, 'error' => null];
+  $s = db()->prepare('SELECT * FROM promos WHERE code = ? LIMIT 1');
+  $s->execute([$code]);
+  $p = $s->fetch();
+  if (!$p || !$p['active']) return ['promo' => null, 'discount' => 0.0, 'error' => 'Promo code is invalid or inactive.'];
+  if (!empty($p['expires_at']) && $p['expires_at'] < date('Y-m-d')) {
+    return ['promo' => null, 'discount' => 0.0, 'error' => 'That promo code has expired.'];
+  }
+  if ($subtotal < (float)$p['min_subtotal']) {
+    return ['promo' => null, 'discount' => 0.0, 'error' => 'Minimum order of '.money($p['min_subtotal']).' required for '.$code.'.'];
+  }
+  $disc = $p['type'] === 'percent'
+    ? round($subtotal * ((float)$p['value'] / 100), 2)
+    : round((float)$p['value'], 2);
+  $disc = min($subtotal, max(0.0, $disc));
+  return ['promo' => $p, 'discount' => $disc, 'error' => null];
+}
+
+// --- Order & stock helpers ---
+function order_display_name(array $o): string {
+  if (!empty($o['guest_name'])) return (string)$o['guest_name'];
+  if (preg_match('/^Customer nickname:\s*(.+)$/m', (string)($o['notes'] ?? ''), $m)) return trim($m[1]);
+  return (string)($o['customer'] ?? $o['cust'] ?? 'Guest');
+}
+
+function order_clean_notes(array $o): string {
+  return trim((string)preg_replace('/^Customer nickname:.+\r?\n?/', '', (string)($o['notes'] ?? '')));
+}
+
+function user_points(int $userId): int {
+  $s = db()->prepare('SELECT loyalty_points FROM users WHERE id = ? LIMIT 1');
+  $s->execute([$userId]);
+  return (int)$s->fetchColumn();
+}
+
+function restore_order_stock(PDO $pdo, int $orderId): void {
+  $items = $pdo->prepare('SELECT product_id, qty FROM order_items WHERE order_id = ?');
+  $items->execute([$orderId]);
+  $upd = $pdo->prepare('UPDATE products SET stock_qty = stock_qty + ?, available = IF(stock_qty + ? > 0, 1, available) WHERE id = ? AND stock_qty IS NOT NULL');
+  foreach ($items->fetchAll() as $it) {
+    $upd->execute([(int)$it['qty'], (int)$it['qty'], (int)$it['product_id']]);
+  }
+  $ord = $pdo->prepare('SELECT customer_id, points_redeemed FROM orders WHERE id = ? LIMIT 1');
+  $ord->execute([$orderId]);
+  $row = $ord->fetch();
+  if ($row && !empty($row['customer_id']) && (int)$row['points_redeemed'] > 0) {
+    $pdo->prepare('UPDATE users SET loyalty_points = loyalty_points + ? WHERE id = ?')->execute([(int)$row['points_redeemed'], (int)$row['customer_id']]);
+    $pdo->prepare('UPDATE orders SET points_redeemed = 0 WHERE id = ?')->execute([$orderId]);
+  }
+}
+
+function record_order_paid(PDO $pdo, int $orderId, ?string $ref = null): bool {
+  $sel = $pdo->prepare('SELECT id, customer_id, payment_method, payment_ref, payment_status, total, points_earned FROM orders WHERE id = ? FOR UPDATE');
+  $sel->execute([$orderId]);
+  $o = $sel->fetch();
+  if (!$o || $o['payment_status'] === 'paid') return false;
+  $finalRef = $ref !== null && trim($ref) !== '' ? substr(trim($ref), 0, 80) : ($o['payment_ref'] ?? null);
+  $earned = (!empty($o['customer_id']) && (int)$o['points_earned'] === 0) ? max(0, (int)floor((float)$o['total'] / 20)) : (int)$o['points_earned'];
+  $pdo->prepare("UPDATE orders SET payment_status='paid', payment_ref=COALESCE(?, payment_ref), points_earned=? WHERE id=?")->execute([$finalRef, $earned, $orderId]);
+  $pdo->prepare('INSERT INTO payments(order_id, method, reference_no, amount) VALUES(?,?,?,?)')
+    ->execute([$orderId, $o['payment_method'], $finalRef, $o['total']]);
+  if (!empty($o['customer_id']) && $earned > 0 && (int)$o['points_earned'] === 0) {
+    $pdo->prepare('UPDATE users SET loyalty_points = loyalty_points + ? WHERE id = ?')->execute([$earned, (int)$o['customer_id']]);
+  }
+  return true;
+}
+
+// --- Login rate limiting ---
+function client_ip(): string {
+  return substr((string)($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'), 0, 45);
+}
+
+function is_login_rate_limited(string $email): bool {
+  $ip = client_ip();
+  $s = db()->prepare('SELECT COUNT(*) FROM login_attempts WHERE (email = ? OR ip = ?) AND attempted_at >= NOW() - INTERVAL 5 MINUTE');
+  $s->execute([strtolower($email), $ip]);
+  return (int)$s->fetchColumn() >= 5;
+}
+
+function record_login_failure(string $email): void {
+  db()->prepare('INSERT INTO login_attempts(email, ip) VALUES(?, ?)')->execute([strtolower($email), client_ip()]);
+}
+
+function clear_login_failures(string $email): void {
+  db()->prepare('DELETE FROM login_attempts WHERE email = ? OR attempted_at < NOW() - INTERVAL 1 DAY')->execute([strtolower($email)]);
 }

@@ -1,33 +1,235 @@
 <?php require 'includes/layout.php';
-$cart=$_SESSION['cart']??[]; if(!$cart) go('cart.php');
-$in=implode(',',array_fill(0,count($cart),'?')); $s=db()->prepare("SELECT * FROM products WHERE id IN($in) AND available=1"); $s->execute(array_keys($cart)); $items=$s->fetchAll();
-$sub=0; foreach($items as &$p){ $p['qty']=$cart[$p['id']]; $sub+=$p['qty']*$p['price']; } unset($p);
-$svc=round($sub*(float)setting('service_rate',0)/100,2); $tax=round(($sub+$svc)*(float)setting('tax_rate',0)/100,2); $total=$sub+$svc+$tax;
-$methods=array_map('trim',explode(',',setting('payment_methods','Cash,GCash')));
-if($_SERVER['REQUEST_METHOD']==='POST'){ check_csrf();
- $type=in_array($_POST['type'],['dine-in','takeaway'])?$_POST['type']:'dine-in'; $pm=in_array($_POST['pay'],$methods)?$_POST['pay']:$methods[0];
- $nickname=substr(trim($_POST['nickname']??''),0,80); $u=user();
- if(!$nickname){ flash('Please enter a nickname so our team knows who to serve.','err'); }
- else {
-  $notes=trim($_SESSION['note']??''); $notes='Customer nickname: '.$nickname.($notes ? "\n".$notes : '');
-  $pdo=db(); $pdo->beginTransaction();
-  try{
-   $orderNick=strtoupper(substr(preg_replace('/[^A-Za-z0-9]/','',$nickname),0,10)) ?: 'GUEST';
-   do{$no=$orderNick.'-'.random_int(1000,9999);$exists=$pdo->prepare('SELECT 1 FROM orders WHERE order_no=?');$exists->execute([$no]);}while($exists->fetchColumn());
-   if(!$u){ $email='guest+'.date('YmdHis').random_int(1000,9999).'@guest.local'; $pdo->prepare('INSERT INTO users(name,email,password,role) VALUES(?,?,?,\'customer\')')->execute([$nickname,$email,password_hash(bin2hex(random_bytes(16)),PASSWORD_DEFAULT)]); $u=['id'=>$pdo->lastInsertId()]; }
-   $pdo->prepare('INSERT INTO orders(order_no,customer_id,order_type,subtotal,service_charge,tax,total,payment_method,notes) VALUES(?,?,?,?,?,?,?,?,?)')->execute([$no,$u['id'],$type,$sub,$svc,$tax,$total,$pm,substr($notes,0,300)]);
-   $oid=$pdo->lastInsertId(); $ins=$pdo->prepare('INSERT INTO order_items(order_id,product_id,product_name,price,qty) VALUES(?,?,?,?,?)');
-   foreach($items as $p) $ins->execute([$oid,$p['id'],$p['name'],$p['price'],$p['qty']]);
-   $pdo->commit(); unset($_SESSION['cart'],$_SESSION['note']);
-   if(user()){ flash("Order $no placed! Track it below."); go('orders.php'); }
-   $_SESSION['guest_order_no']=$no; $_SESSION['guest_nickname']=$nickname; go('guest-order.php');
-  }catch(PDOException $x){ $pdo->rollBack(); flash('Could not place order. Please try again.','err'); }
- }
+$loaded=cart_load_items(true);
+$items=$loaded['items'];
+if(!$items){
+  flash($loaded['removed'] ? 'All items in your cart are currently sold out.' : 'Your cart is empty.','err');
+  go('cart.php');
 }
-head('Checkout'); ?><h1 class="text-xl font-semibold mb-4">Checkout</h1>
-<div class="grid md:grid-cols-2 gap-4"><div class="<?=card('p-4')?>"><h2 class="font-medium mb-2">Order summary</h2>
-<?php foreach($items as $p): ?><div class="flex justify-between text-sm py-1"><span><?=$p['qty']?> × <?=e($p['name'])?></span><span><?=money($p['qty']*$p['price'])?></span></div><?php endforeach ?><hr class="my-2 border-line">
-<div class="flex justify-between text-sm"><span>Subtotal</span><span><?=money($sub)?></span></div><div class="flex justify-between text-sm"><span>Service charge</span><span><?=money($svc)?></span></div><div class="flex justify-between text-sm"><span>Tax</span><span><?=money($tax)?></span></div>
-<div class="flex justify-between font-semibold mt-2"><span>Total</span><span><?=money($total)?></span></div></div>
-<form method="post" class="<?=card('p-4 space-y-3')?>"><?=csrf()?><div class="rounded-2xl bg-soft p-3 text-sm"><b>How should we call you?</b><p class="text-mute mt-1">Use a nickname or first name. This is what our team will use when your order is ready.</p></div><label class="block text-sm">Nickname <span class="text-mute">(required)</span><input required maxlength="80" class="<?=INP?>" name="nickname" value="<?=e($_POST['nickname']??'')?>" placeholder="e.g. Alex, Sam, Cookie"></label><label class="block text-sm">Order type<select name="type" class="<?=INP?>"><option value="dine-in">Dine-in</option><option value="takeaway">Takeaway</option></select></label>
-<label class="block text-sm">Payment method<select name="pay" class="<?=INP?>"><?php foreach($methods as $m): ?><option><?=e($m)?></option><?php endforeach ?></select></label><button class="<?=BTN?> w-full">Confirm order</button></form></div><?php foot();
+$u=user();
+$availablePoints=$u ? user_points((int)$u['id']) : 0;
+$sub=$loaded['subtotal'];
+$promoCode=strtoupper(trim((string)($_POST['promo_code']??$_SESSION['promo_code']??'')));
+$promoResult=find_valid_promo($promoCode,$sub);
+$promoDiscount=$promoResult['discount'];
+$promoError=$promoResult['error'];
+$promoApplied=$promoResult['promo'] ? $promoResult['promo']['code'] : null;
+
+$maxRedeemable=$u ? min($availablePoints, (int)floor(max(0.0, $sub - $promoDiscount))) : 0;
+$redeemPts=0;
+if($u && ($_SERVER['REQUEST_METHOD']==='POST' ? isset($_POST['redeem_points']) : !empty($_SESSION['redeem_points']))){
+  $reqPts=(int)($_POST['points_to_use'] ?? $_SESSION['redeem_points'] ?? $maxRedeemable);
+  $redeemPts=max(0, min($maxRedeemable, $reqPts));
+}
+$discount=round($promoDiscount + $redeemPts, 2);
+
+$afterDiscount=max(0.0,round($sub-$discount,2));
+$svc=round($afterDiscount*(float)setting('service_rate',0)/100,2);
+$tax=round(($afterDiscount+$svc)*(float)setting('tax_rate',0)/100,2);
+$total=round($afterDiscount+$svc+$tax,2);
+$pointsToEarn=$u ? (int)floor($total / 20) : 0;
+$methods=array_values(array_filter(array_map('trim',explode(',',setting('payment_methods','Cash,GCash,Card')))));
+if(!$methods) $methods=['Cash'];
+$gcashDetails=setting('gcash_details','');
+
+$defaultNick=$_POST['nickname'] ?? ($u['name'] ?? '');
+$defaultType=$_POST['type'] ?? (!empty($_SESSION['table_no']) ? 'dine-in' : 'dine-in');
+$defaultTable=$_POST['table_no'] ?? ($_SESSION['table_no'] ?? '');
+$defaultPay=$_POST['pay'] ?? $methods[0];
+$defaultRef=$_POST['payment_ref'] ?? '';
+
+if($_SERVER['REQUEST_METHOD']==='POST'){
+  check_csrf();
+  if(($_POST['act']??'')==='apply_promo'){
+    if($promoCode===''){ unset($_SESSION['promo_code']); flash('Promo code cleared.'); }
+    elseif($promoError){ unset($_SESSION['promo_code']); flash($promoError,'err'); }
+    else { $_SESSION['promo_code']=$promoApplied; flash("Promo $promoApplied applied! You save ".money($discount).'.'); }
+    go('checkout.php');
+  }
+
+  $type=in_array($_POST['type']??'',['dine-in','takeaway'],true)?$_POST['type']:'dine-in';
+  $tableNo=$type==='dine-in' ? substr(trim((string)($_POST['table_no']??'')),0,20) : '';
+  $pickupTime=substr(trim((string)($_POST['pickup_time']??'')),0,40);
+  if($pickupTime==='ASAP') $pickupTime='';
+  $pm=in_array($_POST['pay']??'',$methods,true)?$_POST['pay']:$methods[0];
+  $payRef=substr(trim((string)($_POST['payment_ref']??'')),0,80);
+  $nickname=substr(trim((string)($_POST['nickname']??'')),0,80);
+
+  if(!$nickname){
+    flash('Please enter a nickname so our team knows who to serve.','err');
+  } elseif($promoCode!=='' && $promoError){
+    flash($promoError,'err');
+  } else {
+    $notes=trim((string)($_SESSION['note']??''));
+    $pdo=db();
+    $pdo->beginTransaction();
+    try{
+      // Verify and decrement stock atomically
+      $lockProd=$pdo->prepare('SELECT id,name,available,stock_qty FROM products WHERE id=? FOR UPDATE');
+      $decStock=$pdo->prepare('UPDATE products SET stock_qty=stock_qty-?, available=IF(stock_qty-?<=0,0,available) WHERE id=?');
+      $neededByProd=[];
+      foreach($items as $p) $neededByProd[$p['id']]=($neededByProd[$p['id']]??0)+$p['qty'];
+      foreach($neededByProd as $pid=>$needQty){
+        $lockProd->execute([$pid]);
+        $row=$lockProd->fetch();
+        if(!$row || !$row['available'] || ($row['stock_qty']!==null && (int)$row['stock_qty']<$needQty)){
+          throw new RuntimeException('Sorry, '.($row['name']??'an item').' does not have enough stock left.');
+        }
+        if($row['stock_qty']!==null){
+          $decStock->execute([$needQty,$needQty,$pid]);
+        }
+      }
+
+      $orderNick=strtoupper(substr(preg_replace('/[^A-Za-z0-9]/','',$nickname),0,10)) ?: 'GUEST';
+      do{
+        $no=$orderNick.'-'.random_int(1000,9999);
+        $exists=$pdo->prepare('SELECT 1 FROM orders WHERE order_no=?');
+        $exists->execute([$no]);
+      }while($exists->fetchColumn());
+
+      $token=bin2hex(random_bytes(16));
+      $custId=$u ? (int)$u['id'] : null;
+      $guestName=$u ? ($nickname!==$u['name'] ? $nickname : null) : $nickname;
+
+      if($custId && $redeemPts>0){
+        $lockUser=$pdo->prepare('SELECT loyalty_points FROM users WHERE id=? FOR UPDATE');
+        $lockUser->execute([$custId]);
+        $curPts=(int)$lockUser->fetchColumn();
+        if($curPts < $redeemPts) throw new RuntimeException('Not enough loyalty points available.');
+        $pdo->prepare('UPDATE users SET loyalty_points = loyalty_points - ? WHERE id = ?')->execute([$redeemPts,$custId]);
+      }
+
+      $pdo->prepare('INSERT INTO orders(order_no,lookup_token,customer_id,guest_name,order_type,table_no,pickup_time,subtotal,promo_code,discount,points_redeemed,service_charge,tax,total,payment_method,payment_ref,notes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        ->execute([$no,$token,$custId,$guestName,$type,$tableNo?:null,$pickupTime?:null,$sub,$promoApplied,$discount,$redeemPts,$svc,$tax,$total,$pm,$payRef?:null,substr($notes,0,300)]);
+      $oid=(int)$pdo->lastInsertId();
+
+      $ins=$pdo->prepare('INSERT INTO order_items(order_id,product_id,product_name,options_text,price,qty) VALUES(?,?,?,?,?,?)');
+      foreach($items as $p){
+        $ins->execute([$oid,$p['id'],$p['name'],$p['options']?:null,$p['unit_price'],$p['qty']]);
+      }
+
+      $pdo->commit();
+      unset($_SESSION['cart'],$_SESSION['note'],$_SESSION['promo_code'],$_SESSION['redeem_points']);
+      $_SESSION['guest_orders'] ??= [];
+      $_SESSION['guest_orders'][$no]=$token;
+
+      if($u){
+        flash("Order $no placed! Track it below.");
+        go('orders.php');
+      }
+      $_SESSION['guest_order_no']=$no;
+      $_SESSION['guest_order_token']=$token;
+      $_SESSION['guest_nickname']=$nickname;
+      go('guest-order.php');
+    }catch(RuntimeException $rx){
+      $pdo->rollBack();
+      flash($rx->getMessage(),'err');
+    }catch(PDOException $x){
+      $pdo->rollBack();
+      flash('Could not place order. Please try again.','err');
+    }
+  }
+}
+
+head('Checkout'); ?>
+<h1 class="text-xl font-semibold mb-4">Checkout</h1>
+<?php if($loaded['removed']): ?><div class="mb-4 rounded-2xl bg-amber-100 text-amber-900 px-4 py-3 text-sm">Excluded sold-out item(s): <?=e(implode(', ',$loaded['removed']))?>.</div><?php endif ?>
+<div class="grid md:grid-cols-2 gap-4">
+  <div class="<?=card('p-4 space-y-3')?>">
+    <h2 class="font-medium">Order summary</h2>
+    <div class="space-y-2">
+      <?php foreach($items as $p): ?>
+      <div class="flex justify-between gap-3 text-sm">
+        <div>
+          <span><?=$p['qty']?> × <?=e($p['name'])?></span>
+          <?php if($p['options']): ?><div class="text-xs text-[#C978A1]"><?=e($p['options'])?></div><?php endif ?>
+        </div>
+        <span class="shrink-0"><?=money($p['line_total'])?></span>
+      </div>
+      <?php endforeach ?>
+    </div>
+    <hr class="border-line">
+    <form method="post" class="flex gap-2">
+      <?=csrf()?>
+      <input type="hidden" name="act" value="apply_promo">
+      <input class="<?=INP?> !py-2 text-sm uppercase" name="promo_code" value="<?=e($promoCode)?>" placeholder="Promo code (e.g. WELCOME10)">
+      <button class="px-4 py-2 rounded-full border border-line text-sm font-medium hover:bg-soft shrink-0">Apply</button>
+    </form>
+    <?php if($promoApplied): ?><p class="text-xs text-green-700">Applied <b><?=e($promoApplied)?></b> (−<?=money($discount)?>)</p><?php endif ?>
+    <div class="space-y-1 text-sm pt-1">
+      <div class="flex justify-between"><span>Subtotal</span><span><?=money($sub)?></span></div>
+      <?php if($promoDiscount>0): ?><div class="flex justify-between text-green-700"><span>Promo (<?=e($promoApplied)?>)</span><span>−<?=money($promoDiscount)?></span></div><?php endif ?>
+      <?php if($redeemPts>0): ?><div class="flex justify-between text-green-700"><span>Loyalty points (<?=$redeemPts?> pts)</span><span>−<?=money($redeemPts)?></span></div><?php endif ?>
+      <div class="flex justify-between"><span>Service charge</span><span><?=money($svc)?></span></div>
+      <div class="flex justify-between"><span>Tax</span><span><?=money($tax)?></span></div>
+      <div class="flex justify-between font-semibold text-base pt-2 border-t border-line"><span>Total</span><span class="text-[#C978A1]"><?=money($total)?></span></div>
+      <?php if($u && $pointsToEarn>0): ?><p class="text-xs text-[#C978A1] pt-1">✨ You’ll earn <b>+<?=$pointsToEarn?> pts</b> when paid!</p><?php endif ?>
+    </div>
+  </div>
+
+  <form method="post" data-overlay-title="Sending to the barista!" data-overlay-sub="Whipping up your order right now…" data-overlay-mood="signup" data-overlay-delay="750" class="<?=card('p-4 space-y-3')?>">
+    <?=csrf()?>
+    <input type="hidden" name="promo_code" value="<?=e($promoApplied??'')?>">
+    <?php if($u && $maxRedeemable>0): ?>
+    <div class="rounded-2xl bg-soft/80 border border-brand/40 p-3 text-sm">
+      <label class="flex items-center justify-between gap-2 cursor-pointer">
+        <span><input type="checkbox" name="redeem_points" value="1" <?=$redeemPts>0?'checked':''?>> Use <b><?=$maxRedeemable?></b> loyalty points</span>
+        <span class="text-xs font-semibold text-[#C978A1]">−<?=money($maxRedeemable)?></span>
+      </label>
+      <input type="hidden" name="points_to_use" value="<?=$maxRedeemable?>">
+      <p class="text-xs text-mute mt-1">You have <?=$availablePoints?> pts (1 pt = <?=money(1)?> off).</p>
+    </div>
+    <?php endif ?>
+    <div class="rounded-2xl bg-soft p-3 text-sm"><b>How should we call you?</b><p class="text-mute mt-1">Use a nickname or first name. This is what our team will use when your order is ready.</p></div>
+    <label class="block text-sm">Nickname <span class="text-mute">(required)</span>
+      <input required maxlength="80" class="<?=INP?> mt-1" name="nickname" value="<?=e($defaultNick)?>" placeholder="e.g. Alex, Sam, Cookie">
+    </label>
+    <div class="grid sm:grid-cols-2 gap-3">
+      <label class="block text-sm">Order type
+        <select id="order-type" name="type" class="<?=INP?> mt-1">
+          <option value="dine-in" <?=$defaultType==='dine-in'?'selected':''?>>Dine-in</option>
+          <option value="takeaway" <?=$defaultType==='takeaway'?'selected':''?>>Takeaway</option>
+        </select>
+      </label>
+      <label id="table-wrap" class="block text-sm">Table number <span class="text-mute">(optional)</span>
+        <input maxlength="20" class="<?=INP?> mt-1" name="table_no" value="<?=e($defaultTable)?>" placeholder="e.g. Table 4">
+      </label>
+    </div>
+    <label class="block text-sm">When would you like it?
+      <select name="pickup_time" class="<?=INP?> mt-1">
+        <option value="ASAP">As soon as possible (Now)</option>
+        <option value="In 15 mins">In 15 minutes</option>
+        <option value="In 30 mins">In 30 minutes</option>
+        <option value="In 45 mins">In 45 minutes</option>
+        <option value="In 1 hour">In 1 hour</option>
+      </select>
+    </label>
+    <label class="block text-sm">Payment method
+      <select id="pay-method" name="pay" class="<?=INP?> mt-1">
+        <?php foreach($methods as $m): ?><option value="<?=e($m)?>" <?=$defaultPay===$m?'selected':''?>><?=e($m)?></option><?php endforeach ?>
+      </select>
+    </label>
+    <div id="gcash-box" class="hidden rounded-2xl bg-soft p-3 text-xs leading-5 text-ink">
+      <b>E-wallet / Card payment</b>
+      <?php if($gcashDetails): ?><p class="mt-1 text-mute"><?=e($gcashDetails)?></p><?php endif ?>
+      <label class="block mt-2">Reference number <span class="text-mute">(optional)</span>
+        <input maxlength="80" class="<?=INP?> !py-2 mt-1 text-sm" name="payment_ref" value="<?=e($defaultRef)?>" placeholder="e.g. GCash Ref #123456789">
+      </label>
+    </div>
+    <button class="<?=BTN?> w-full">Confirm order · <?=money($total)?></button>
+  </form>
+</div>
+<script>
+(function(){
+  var typeSel=document.getElementById('order-type'), tableWrap=document.getElementById('table-wrap');
+  var paySel=document.getElementById('pay-method'), gcashBox=document.getElementById('gcash-box');
+  function sync(){
+    tableWrap.classList.toggle('hidden', typeSel.value!=='dine-in');
+    var pm=(paySel.value||'').toLowerCase();
+    gcashBox.classList.toggle('hidden', pm==='cash');
+  }
+  typeSel.addEventListener('change',sync);
+  paySel.addEventListener('change',sync);
+  sync();
+})();
+</script>
+<?php foot();
