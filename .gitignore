@@ -1,0 +1,11 @@
+# Environment & local secrets
+config/env.php
+
+# Uploaded product images (keep folder & security .htaccess)
+assets/uploads/*
+!assets/uploads/.htaccess
+
+# OS & editor clutter
+.DS_Store
+Thumbs.db
+*.log

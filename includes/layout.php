@@ -67,6 +67,7 @@ function head($title,$minimal=false){
     $links[]=['admin/employees.php','Employees'];
     $links[]=['admin/customers.php','Customers'];
     $links[]=['admin/reports.php','Reports'];
+    $links[]=['admin/expenses.php','Expenses'];
     $links[]=['admin/feedback.php','Reviews'];
     $links[]=['admin/settings.php','Settings'];
     $links[]=['admin/activity.php','Activity'];

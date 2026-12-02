@@ -35,6 +35,17 @@ $best=$d->prepare("SELECT i.product_name,SUM(i.qty) qty,SUM(i.qty*i.price) reven
 $best->execute($params);
 $best=$best->fetchAll();
 
+$cogsStmt=$d->prepare("SELECT COALESCE(SUM(i.qty * COALESCE(p.cost_price,0)),0) FROM order_items i JOIN orders o ON o.id=i.order_id LEFT JOIN products p ON p.id=i.product_id WHERE $where");
+$cogsStmt->execute($params);
+$totalCogs=round((float)$cogsStmt->fetchColumn(),2);
+
+$expStmt=$d->prepare('SELECT COALESCE(SUM(amount),0) FROM expenses WHERE expense_date>=? AND expense_date<=?');
+$expStmt->execute([$from,$to]);
+$totalExpenses=round((float)$expStmt->fetchColumn(),2);
+
+$grossProfit=round((float)$summary['sales'] - $totalCogs, 2);
+$netProfit=round($grossProfit - $totalExpenses, 2);
+
 if(($_GET['format']??'')==='csv'){
   header('Content-Type: text/csv; charset=utf-8');
   header('Content-Disposition: attachment; filename="galleta-sales-'.$from.'-to-'.$to.'.csv"');
@@ -42,6 +53,10 @@ if(($_GET['format']??'')==='csv'){
   fputcsv($out,['Paid sales report',$from,$to]);
   fputcsv($out,['Paid Orders',$summary['orders']]);
   fputcsv($out,['Paid Sales',$summary['sales']]);
+  fputcsv($out,['COGS (Item Cost)',$totalCogs]);
+  fputcsv($out,['Gross Profit',$grossProfit]);
+  fputcsv($out,['Operating Expenses',$totalExpenses]);
+  fputcsv($out,['Net Profit',$netProfit]);
   fputcsv($out,['Discounts',$summary['discounts']]);
   fputcsv($out,['Tax',$summary['tax']]);
   fputcsv($out,['Service Charge',$summary['service']]);
@@ -94,12 +109,15 @@ head('Reports'); ?>
   </div>
 </form>
 
-<div class="grid grid-cols-2 gap-3 sm:grid-cols-5 mb-5">
+<div class="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-4 mb-5">
   <div data-reveal class="<?=card('p-4 border-t-4 border-t-brand/80')?>"><div class="text-xs text-mute">Paid orders</div><b class="text-2xl"><?=$summary['orders']?></b></div>
-  <div data-reveal data-delay="50" class="<?=card('p-4 border-t-4 border-t-brand/80')?>"><div class="text-xs text-mute">Paid sales</div><b class="text-2xl text-[#C978A1]"><?=money($summary['sales'])?></b></div>
-  <div data-reveal data-delay="100" class="<?=card('p-4 border-t-4 border-t-brand/80')?>"><div class="text-xs text-mute">Discounts</div><b class="text-2xl"><?=money($summary['discounts'])?></b></div>
-  <div data-reveal data-delay="150" class="<?=card('p-4 border-t-4 border-t-brand/80')?>"><div class="text-xs text-mute">Tax</div><b class="text-2xl"><?=money($summary['tax'])?></b></div>
-  <div data-reveal data-delay="200" class="<?=card('p-4 border-t-4 border-t-brand/80')?>"><div class="text-xs text-mute">Service</div><b class="text-2xl"><?=money($summary['service'])?></b></div>
+  <div data-reveal data-delay="40" class="<?=card('p-4 border-t-4 border-t-brand/80')?>"><div class="text-xs text-mute">Paid sales</div><b class="text-2xl text-[#C978A1]"><?=money($summary['sales'])?></b></div>
+  <div data-reveal data-delay="80" class="<?=card('p-4 border-t-4 border-t-amber-300')?>"><div class="text-xs text-mute">Item cost (COGS)</div><b class="text-2xl"><?=money($totalCogs)?></b></div>
+  <div data-reveal data-delay="120" class="<?=card('p-4 border-t-4 border-t-green-400')?>"><div class="text-xs text-mute">Gross profit</div><b class="text-2xl text-green-700"><?=money($grossProfit)?></b></div>
+  <div data-reveal data-delay="160" class="<?=card('p-4 border-t-4 border-t-red-300')?>"><div class="text-xs text-mute">Expenses</div><b class="text-2xl text-red-700"><?=money($totalExpenses)?></b></div>
+  <div data-reveal data-delay="200" class="<?=card('p-4 border-t-4 border-t-emerald-500')?>"><div class="text-xs text-mute">Net profit</div><b class="text-2xl <?=$netProfit>=0?'text-emerald-700':'text-red-700'?>"><?=money($netProfit)?></b></div>
+  <div data-reveal data-delay="240" class="<?=card('p-4 border-t-4 border-t-brand/40')?>"><div class="text-xs text-mute">Discounts</div><b class="text-2xl"><?=money($summary['discounts'])?></b></div>
+  <div data-reveal data-delay="280" class="<?=card('p-4 border-t-4 border-t-brand/40')?>"><div class="text-xs text-mute">Tax + Service</div><b class="text-2xl"><?=money((float)$summary['tax']+(float)$summary['service'])?></b></div>
 </div>
 
 <div class="grid lg:grid-cols-3 gap-4 mb-5">

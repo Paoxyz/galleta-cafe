@@ -37,6 +37,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     (int)($_POST['category_id']??0),
     trim((string)($_POST['description']??'')),
     max(0,(float)($_POST['price']??0)),
+    max(0,(float)($_POST['cost_price']??0)),
     isset($_POST['available'])?1:0,
     isset($_POST['featured'])?1:0,
     isset($_POST['best_seller'])?1:0,
@@ -66,10 +67,10 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   }
   if($id){
     $imgSql=$image ? ',image=?' : ($clearImg ? ',image=NULL' : '');
-    $d->prepare('UPDATE products SET name=?,category_id=?,description=?,price=?,available=?,featured=?,best_seller=?,has_options=?,stock_qty=?,low_stock_threshold=?'.$imgSql.' WHERE id=?')
+    $d->prepare('UPDATE products SET name=?,category_id=?,description=?,price=?,cost_price=?,available=?,featured=?,best_seller=?,has_options=?,stock_qty=?,low_stock_threshold=?'.$imgSql.' WHERE id=?')
       ->execute(array_merge($f,$image?[$image]:[],[$id]));
   } else {
-    $d->prepare('INSERT INTO products(name,category_id,description,price,available,featured,best_seller,has_options,stock_qty,low_stock_threshold,image) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+    $d->prepare('INSERT INTO products(name,category_id,description,price,cost_price,available,featured,best_seller,has_options,stock_qty,low_stock_threshold,image) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
       ->execute(array_merge($f,[$image]));
   }
   log_act('product saved: '.$f[0]);
@@ -91,7 +92,7 @@ elseif($stockFilter==='out'){ $where[]='(p.available=0 OR (p.stock_qty IS NOT NU
 $sql='SELECT p.*,c.name cat FROM products p JOIN categories c ON c.id=p.category_id'.($where?' WHERE '.implode(' AND ',$where):'').' ORDER BY c.sort_order,p.name';
 $stmt=$d->prepare($sql); $stmt->execute($params); $ps=$stmt->fetchAll();
 
-$ed=['id'=>0,'name'=>'','category_id'=>$cats[0]['id']??0,'description'=>'','price'=>'','image'=>null,'available'=>1,'featured'=>0,'best_seller'=>0,'has_options'=>0,'stock_qty'=>'','low_stock_threshold'=>5];
+$ed=['id'=>0,'name'=>'','category_id'=>$cats[0]['id']??0,'description'=>'','price'=>'','cost_price'=>'0','image'=>null,'available'=>1,'featured'=>0,'best_seller'=>0,'has_options'=>0,'stock_qty'=>'','low_stock_threshold'=>5];
 if(isset($_GET['edit'])){
   $es=$d->prepare('SELECT * FROM products WHERE id=? LIMIT 1'); $es->execute([(int)$_GET['edit']]);
   if($row=$es->fetch()) $ed=$row;
@@ -108,7 +109,10 @@ head('Products'); ?>
   <input type="hidden" name="id" value="<?=$ed['id']?>">
   <label class="text-sm">Name<input class="<?=INP?> mt-1" name="name" value="<?=e($ed['name'])?>" placeholder="Name" required></label>
   <label class="text-sm">Category<select class="<?=INP?> mt-1" name="category_id"><?php foreach($cats as $c): ?><option value="<?=$c['id']?>" <?=$c['id']==$ed['category_id']?'selected':''?>><?=e($c['name'])?></option><?php endforeach ?></select></label>
-  <label class="text-sm">Price (<?=e(currency_symbol())?>)<input class="<?=INP?> mt-1" name="price" type="number" min="0" step="0.01" value="<?=e($ed['price'])?>" placeholder="0.00" required></label>
+  <div class="grid grid-cols-2 gap-2">
+    <label class="text-sm">Sell price (<?=e(currency_symbol())?>)<input class="<?=INP?> mt-1" name="price" type="number" min="0" step="0.01" value="<?=e($ed['price'])?>" placeholder="0.00" required></label>
+    <label class="text-sm">Unit cost / COGS<input class="<?=INP?> mt-1" name="cost_price" type="number" min="0" step="0.01" value="<?=e($ed['cost_price']??0)?>" placeholder="0.00"></label>
+  </div>
   <label class="text-sm">Photo <span class="text-mute">(JPG/PNG/WEBP, max 2MB)</span><input class="<?=INP?> mt-1" type="file" name="image" accept="image/jpeg,image/png,image/webp"></label>
   <?php if(!empty($ed['image'])): ?>
   <div class="sm:col-span-2 flex items-center gap-3 rounded-2xl bg-light p-2.5 border border-line">

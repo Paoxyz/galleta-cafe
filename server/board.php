@@ -189,6 +189,7 @@ head('Order Board'); ?>
     <option value="">All types</option>
     <option value="dine-in" <?=$filterType==='dine-in'?'selected':''?>>Dine-in</option>
     <option value="takeaway" <?=$filterType==='takeaway'?'selected':''?>>Takeaway</option>
+    <option value="delivery" <?=$filterType==='delivery'?'selected':''?>>Delivery</option>
   </select>
   <select name="pay" class="<?=INP?> !py-1.5 !px-3 text-xs w-auto">
     <option value="">All payments</option>
@@ -229,6 +230,7 @@ head('Order Board'); ?>
         <a href="<?=BASE?>/receipt.php?order=<?=rawurlencode($o['order_no'])?>" class="text-xs font-semibold text-[#C978A1] hover:underline shrink-0">Receipt</a>
       </div>
       <?php if(!empty($o['pickup_time'])): ?><div class="mt-1 inline-block rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 text-[10px] font-semibold">🕒 <?=e($o['pickup_time'])?></div><?php endif ?>
+      <?php if(!empty($o['delivery_address'])): ?><p class="text-[11px] bg-sky-50 border border-sky-200 text-sky-900 rounded-xl p-2 mt-1.5">🛵 <?=e($o['delivery_address'])?></p><?php endif ?>
       <ul class="text-sm my-2 space-y-1">
         <?php foreach($orderItems as $x):
           $dim=($filterStation==='barista' && !(int)$x['is_drink']) || ($filterStation==='kitchen' && (int)$x['is_drink']);

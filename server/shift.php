@@ -1,12 +1,58 @@
 <?php require '../includes/layout.php'; require_role(['server','admin']);
 $d=db();
 $me=user();
+
+// Check active open shift for this staff member
+$openStmt=$d->prepare('SELECT * FROM shifts WHERE user_id=? AND clock_out IS NULL ORDER BY id DESC LIMIT 1');
+$openStmt->execute([$me['id']]);
+$activeShift=$openStmt->fetch() ?: null;
+
+if($_SERVER['REQUEST_METHOD']==='POST'){
+  check_csrf();
+  $act=(string)($_POST['act']??'');
+  if($act==='clock_in'){
+    if($activeShift){
+      flash('You are already clocked in.','err');
+    } else {
+      $opening=max(0.0,(float)($_POST['opening_cash']??0));
+      $d->prepare('INSERT INTO shifts(user_id,clock_in,opening_cash,expected_cash) VALUES(?,NOW(),?,?)')
+        ->execute([$me['id'],$opening,$opening]);
+      log_act("staff {$me['name']} clocked in (opening cash ".money($opening).')');
+      flash('Clocked in & cash drawer opened!');
+    }
+    go('server/shift.php');
+  }
+  if($act==='clock_out' && $activeShift){
+    $closing=max(0.0,(float)($_POST['closing_cash']??0));
+    $notes=substr(trim((string)($_POST['notes']??'')),0,255);
+    $cs=$d->prepare("SELECT COALESCE(SUM(total),0) FROM orders WHERE server_id=? AND payment_method='Cash' AND payment_status='paid' AND status<>'cancelled' AND created_at>=?");
+    $cs->execute([$me['id'],$activeShift['clock_in']]);
+    $cashSales=round((float)$cs->fetchColumn(),2);
+    $expected=round((float)$activeShift['opening_cash']+$cashSales,2);
+    $variance=round($closing-$expected,2);
+    $d->prepare('UPDATE shifts SET clock_out=NOW(), cash_sales=?, expected_cash=?, closing_cash=?, variance=?, notes=? WHERE id=?')
+      ->execute([$cashSales,$expected,$closing,$variance,$notes?:null,$activeShift['id']]);
+    log_act("staff {$me['name']} clocked out (closing ".money($closing).", variance ".money($variance).')');
+    flash('Shift closed! Variance: '.($variance>=0?'+':'−').money(abs($variance)));
+    go('server/shift.php');
+  }
+  go('server/shift.php');
+}
+
+// Compute live X-reading for active shift
+$liveCashSales=0.0; $liveExpected=0.0;
+if($activeShift){
+  $cs=$d->prepare("SELECT COALESCE(SUM(total),0) FROM orders WHERE server_id=? AND payment_method='Cash' AND payment_status='paid' AND status<>'cancelled' AND created_at>=?");
+  $cs->execute([$me['id'],$activeShift['clock_in']]);
+  $liveCashSales=round((float)$cs->fetchColumn(),2);
+  $liveExpected=round((float)$activeShift['opening_cash']+$liveCashSales,2);
+}
+
 $day=$_GET['date']??date('Y-m-d');
 if(!preg_match('/^\d{4}-\d{2}-\d{2}$/',$day)) $day=date('Y-m-d');
 $from=$day.' 00:00:00';
 $to=$day.' 23:59:59';
 
-// Orders handled by this staff member on selected day
 $myStmt=$d->prepare('SELECT o.*,u.name cust FROM orders o LEFT JOIN users u ON u.id=o.customer_id WHERE o.server_id=? AND o.created_at>=? AND o.created_at<=? ORDER BY o.id DESC');
 $myStmt->execute([$me['id'],$from,$to]);
 $myOrders=$myStmt->fetchAll();
@@ -22,17 +68,25 @@ foreach($myOrders as $o){
   }
 }
 
-// Whole café drawer totals for reference
 $cafeDrawer=$d->prepare("SELECT COALESCE(NULLIF(payment_method,''),'Other') m, COUNT(*) cnt, COALESCE(SUM(total),0) total FROM orders WHERE status<>'cancelled' AND payment_status='paid' AND created_at>=? AND created_at<=? GROUP BY m ORDER BY total DESC");
 $cafeDrawer->execute([$from,$to]);
 $cafeDrawer=$cafeDrawer->fetchAll();
 $cafeGrand=array_sum(array_map(fn($r)=>(float)$r['total'],$cafeDrawer));
 
-head('My Shift'); ?>
+// Recent shifts (admin sees all staff; server sees own shifts)
+if($me['role']==='admin'){
+  $recentShifts=$d->query('SELECT s.*, u.name staff_name FROM shifts s JOIN users u ON u.id=s.user_id ORDER BY s.id DESC LIMIT 15')->fetchAll();
+} else {
+  $rs=$d->prepare('SELECT s.*, u.name staff_name FROM shifts s JOIN users u ON u.id=s.user_id WHERE s.user_id=? ORDER BY s.id DESC LIMIT 15');
+  $rs->execute([$me['id']]);
+  $recentShifts=$rs->fetchAll();
+}
+
+head('My Shift & Drawer'); ?>
 <style>@media print{.no-print{display:none!important}}</style>
 <div class="flex flex-wrap items-end justify-between gap-3 mb-5">
   <div>
-    <p class="text-xs font-semibold uppercase tracking-[.2em] text-mute">Shift reconciliation</p>
+    <p class="text-xs font-semibold uppercase tracking-[.2em] text-mute">Attendance & cash drawer</p>
     <h1 class="font-display text-3xl font-semibold mt-0.5"><?=e($me['name'])?>’s shift</h1>
     <p class="text-sm text-mute mt-1">Summary for <?=date('F j, Y',strtotime($day))?></p>
   </div>
@@ -41,8 +95,58 @@ head('My Shift'); ?>
       <input type="date" name="date" value="<?=e($day)?>" class="<?=INP?> !py-1.5 text-sm w-auto">
       <button class="<?=BTN?> !py-1.5 !px-4 text-sm">View</button>
     </form>
-    <button type="button" onclick="window.print()" class="nav-action rounded-full border border-line bg-white px-4 py-1.5 text-sm hover:bg-soft">🖨 Print</button>
+    <button type="button" onclick="window.print()" class="nav-action rounded-full border border-line bg-white px-4 py-1.5 text-sm hover:bg-soft">🖨 Print Z-Report</button>
   </div>
+</div>
+
+<!-- Clock-In / Cash Drawer Open-Close Panel -->
+<div class="no-print mb-5">
+  <?php if(!$activeShift): ?>
+  <form method="post" class="<?=card('p-5 bg-gradient-to-r from-soft/70 via-white to-white flex flex-wrap items-end justify-between gap-4')?>">
+    <?=csrf()?>
+    <input type="hidden" name="act" value="clock_in">
+    <div>
+      <span class="rounded-full bg-amber-100 text-amber-900 px-2.5 py-0.5 text-xs font-semibold">Not clocked in</span>
+      <h2 class="font-display text-xl font-semibold mt-1.5">Start your shift & open cash drawer</h2>
+      <p class="text-xs text-mute mt-0.5">Record your starting petty cash so we can reconcile your drawer at clock-out.</p>
+    </div>
+    <div class="flex flex-wrap items-end gap-2.5">
+      <label class="text-xs font-medium">Opening petty cash (<?=e(currency_symbol())?>)
+        <input name="opening_cash" type="number" step="0.01" min="0" value="2000" class="<?=INP?> !py-2 mt-1 text-sm w-40">
+      </label>
+      <button class="<?=BTN?> !py-2.5 text-sm">🟢 Clock In & Open Drawer</button>
+    </div>
+  </form>
+  <?php else:
+    $minsOn=max(0,(int)floor((time()-strtotime($activeShift['clock_in']))/60));
+    $hrsLabel=floor($minsOn/60).'h '.($minsOn%60).'m';
+  ?>
+  <form method="post" class="<?=card('p-5 border-2 border-green-300 bg-green-50/30 space-y-4')?>">
+    <?=csrf()?>
+    <input type="hidden" name="act" value="clock_out">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-green-100 text-green-800 px-3 py-0.5 text-xs font-semibold"><span class="live-dot"></span> On duty · <?=$hrsLabel?></span>
+        <h2 class="font-display text-xl font-semibold mt-1">Active shift (X-Reading)</h2>
+        <p class="text-xs text-mute">Clocked in at <?=date('M j, g:i A',strtotime($activeShift['clock_in']))?></p>
+      </div>
+      <div class="flex flex-wrap gap-3 text-sm">
+        <div class="rounded-2xl bg-white border border-line px-3.5 py-2"><div class="text-[11px] text-mute">Opening cash</div><b><?=money($activeShift['opening_cash'])?></b></div>
+        <div class="rounded-2xl bg-white border border-line px-3.5 py-2"><div class="text-[11px] text-mute">Cash sales</div><b><?=money($liveCashSales)?></b></div>
+        <div class="rounded-2xl bg-white border border-green-300 px-3.5 py-2"><div class="text-[11px] text-green-800">Expected drawer</div><b class="text-green-700"><?=money($liveExpected)?></b></div>
+      </div>
+    </div>
+    <div class="grid sm:grid-cols-[12rem_1fr_auto] gap-2.5 items-end pt-3 border-t border-line">
+      <label class="text-xs font-medium">Counted closing cash
+        <input name="closing_cash" type="number" step="0.01" min="0" value="<?=number_format($liveExpected,2,'.','')?>" required class="<?=INP?> !py-2 mt-1 text-sm">
+      </label>
+      <label class="text-xs font-medium">Shift notes <span class="text-mute">(optional)</span>
+        <input name="notes" placeholder="Cash drops, petty cash receipts, handoff notes…" class="<?=INP?> !py-2 mt-1 text-sm">
+      </label>
+      <button onclick="return confirm('Close drawer and clock out now?')" class="rounded-full bg-red-600 text-white px-5 py-2.5 text-sm font-semibold hover:bg-red-700 transition">🔴 Clock Out & Close Drawer</button>
+    </div>
+  </form>
+  <?php endif ?>
 </div>
 
 <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
@@ -72,6 +176,31 @@ head('My Shift'); ?>
     <?php endif ?>
   </div>
 </div>
+
+<?php if($recentShifts): ?>
+<div class="<?=card('overflow-x-auto mb-5')?>">
+  <h2 class="p-4 font-semibold">Recent shifts & cash drawer log</h2>
+  <table class="w-full min-w-[48rem] text-sm">
+    <thead><tr class="border-t border-line text-left text-xs uppercase tracking-wide text-mute"><th class="p-3">Staff</th><th>Clock In</th><th>Clock Out</th><th>Opening</th><th>Expected</th><th>Closing</th><th class="p-3 text-right">Variance</th></tr></thead>
+    <tbody>
+      <?php foreach($recentShifts as $sh):
+        $v=$sh['variance'];
+        $vClass=$v===null ? 'text-mute' : ((float)$v==0.0 ? 'text-green-700 font-semibold' : ((float)$v>0 ? 'text-sky-700 font-semibold' : 'text-red-700 font-semibold'));
+      ?>
+      <tr class="border-t border-line">
+        <td class="p-3 font-medium"><?=e($sh['staff_name'])?></td>
+        <td><?=date('M j, g:i A',strtotime($sh['clock_in']))?></td>
+        <td><?=$sh['clock_out'] ? date('M j, g:i A',strtotime($sh['clock_out'])) : '<span class="rounded-full bg-green-100 text-green-800 px-2 py-0.5 text-xs font-semibold">Active</span>'?></td>
+        <td><?=money($sh['opening_cash'])?></td>
+        <td><?=money($sh['expected_cash'])?></td>
+        <td><?=$sh['closing_cash']!==null ? money($sh['closing_cash']) : '—'?></td>
+        <td class="p-3 text-right <?=$vClass?>"><?=$v===null ? '—' : ((float)$v>=0 ? '+' : '−').money(abs((float)$v))?></td>
+      </tr>
+      <?php endforeach ?>
+    </tbody>
+  </table>
+</div>
+<?php endif ?>
 
 <div class="<?=card('overflow-x-auto')?>">
   <h2 class="p-4 font-semibold">Orders you handled on <?=date('M j, Y',strtotime($day))?></h2>

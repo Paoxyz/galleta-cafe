@@ -1,0 +1,4 @@
+Options -Indexes
+ErrorDocument 403 /galleta-cafe/error.php?code=403
+ErrorDocument 404 /galleta-cafe/error.php?code=404
+ErrorDocument 500 /galleta-cafe/error.php?code=500

@@ -8,6 +8,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     'payment_methods'=>trim((string)($_POST['payment_methods']??'')),
     'tax_rate'=>max(0,min(100,(float)($_POST['tax_rate']??0))),
     'service_rate'=>max(0,min(100,(float)($_POST['service_rate']??0))),
+    'delivery_fee'=>max(0,(float)($_POST['delivery_fee']??50)),
     'gcash_details'=>trim((string)($_POST['gcash_details']??'')),
     'store_hours'=>trim((string)($_POST['store_hours']??'')),
     'store_address'=>trim((string)($_POST['store_address']??'')),
@@ -49,9 +50,10 @@ head('Settings'); ?>
   <label class="text-sm">Currency <span class="text-mute">(PHP, USD, EUR, GBP, JPY)</span><input class="<?=INP?> mt-1 uppercase" name="currency" value="<?=e($s['currency']??'PHP')?>"></label>
   <label class="text-sm sm:col-span-2">Tagline<input class="<?=INP?> mt-1" name="tagline" value="<?=e($s['tagline']??'')?>"></label>
   <label class="text-sm">Payment methods <span class="text-mute">(comma-separated)</span><input class="<?=INP?> mt-1" name="payment_methods" value="<?=e($s['payment_methods']??'Cash,GCash,Card')?>" required></label>
-  <div class="grid grid-cols-2 gap-3">
-    <label class="text-sm">Tax rate (%)<input class="<?=INP?> mt-1" name="tax_rate" type="number" min="0" max="100" step="0.01" value="<?=e($s['tax_rate']??0)?>"></label>
-    <label class="text-sm">Service rate (%)<input class="<?=INP?> mt-1" name="service_rate" type="number" min="0" max="100" step="0.01" value="<?=e($s['service_rate']??0)?>"></label>
+  <div class="grid grid-cols-3 gap-2">
+    <label class="text-sm">Tax (%)<input class="<?=INP?> mt-1" name="tax_rate" type="number" min="0" max="100" step="0.01" value="<?=e($s['tax_rate']??0)?>"></label>
+    <label class="text-sm">Service (%)<input class="<?=INP?> mt-1" name="service_rate" type="number" min="0" max="100" step="0.01" value="<?=e($s['service_rate']??0)?>"></label>
+    <label class="text-sm">Delivery fee<input class="<?=INP?> mt-1" name="delivery_fee" type="number" min="0" step="0.01" value="<?=e($s['delivery_fee']??50)?>"></label>
   </div>
   <label class="text-sm">Store hours<input class="<?=INP?> mt-1" name="store_hours" value="<?=e($s['store_hours']??'Mon–Sun · 8:00 AM–9:00 PM')?>" placeholder="Mon–Sun · 8:00 AM–9:00 PM"></label>
   <label class="text-sm">Contact email<input class="<?=INP?> mt-1" type="email" name="contact_email" value="<?=e($s['contact_email']??'hello@galleta.cafe')?>" placeholder="hello@galleta.cafe"></label>

@@ -30,6 +30,7 @@ CREATE TABLE products(
   name VARCHAR(120) NOT NULL,
   description TEXT,
   price DECIMAL(10,2) NOT NULL,
+  cost_price DECIMAL(10,2) NOT NULL DEFAULT 0,
   image VARCHAR(255),
   available TINYINT(1) DEFAULT 1,
   featured TINYINT(1) DEFAULT 0,
@@ -61,8 +62,10 @@ CREATE TABLE orders(
   customer_id INT NULL,
   guest_name VARCHAR(80) NULL,
   server_id INT NULL,
-  order_type ENUM('dine-in','takeaway') DEFAULT 'dine-in',
+  order_type ENUM('dine-in','takeaway','delivery') DEFAULT 'dine-in',
   table_no VARCHAR(20) NULL,
+  delivery_address VARCHAR(255) NULL,
+  delivery_fee DECIMAL(10,2) NOT NULL DEFAULT 0,
   pickup_time VARCHAR(40) NULL,
   subtotal DECIMAL(10,2) NOT NULL DEFAULT 0,
   promo_code VARCHAR(40) NULL,
@@ -163,6 +166,33 @@ CREATE TABLE order_feedback(
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY(order_id) REFERENCES orders(id) ON DELETE CASCADE,
   FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE expenses(
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  category VARCHAR(60) NOT NULL,
+  description VARCHAR(255) NOT NULL,
+  amount DECIMAL(10,2) NOT NULL,
+  expense_date DATE NOT NULL,
+  created_by INT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL,
+  INDEX(expense_date)
+) ENGINE=InnoDB;
+
+CREATE TABLE shifts(
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  clock_in DATETIME NOT NULL,
+  clock_out DATETIME NULL,
+  opening_cash DECIMAL(10,2) NOT NULL DEFAULT 0,
+  cash_sales DECIMAL(10,2) NOT NULL DEFAULT 0,
+  expected_cash DECIMAL(10,2) NOT NULL DEFAULT 0,
+  closing_cash DECIMAL(10,2) NULL,
+  variance DECIMAL(10,2) NULL,
+  notes VARCHAR(255) NULL,
+  FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+  INDEX(user_id, clock_in)
 ) ENGINE=InnoDB;
 
 INSERT INTO cafe_settings VALUES

@@ -25,15 +25,19 @@ $discount=round($promoDiscount + $redeemPts, 2);
 $afterDiscount=max(0.0,round($sub-$discount,2));
 $svc=round($afterDiscount*(float)setting('service_rate',0)/100,2);
 $tax=round(($afterDiscount+$svc)*(float)setting('tax_rate',0)/100,2);
-$total=round($afterDiscount+$svc+$tax,2);
+$baseDeliveryFee=max(0.0,(float)setting('delivery_fee',50));
+$selectedType=$_POST['type'] ?? (!empty($_SESSION['table_no']) ? 'dine-in' : 'dine-in');
+$deliveryFee=$selectedType==='delivery' ? $baseDeliveryFee : 0.0;
+$total=round($afterDiscount+$svc+$tax+$deliveryFee,2);
 $pointsToEarn=$u ? (int)floor($total / 20) : 0;
 $methods=array_values(array_filter(array_map('trim',explode(',',setting('payment_methods','Cash,GCash,Card')))));
 if(!$methods) $methods=['Cash'];
 $gcashDetails=setting('gcash_details','');
 
 $defaultNick=$_POST['nickname'] ?? ($u['name'] ?? '');
-$defaultType=$_POST['type'] ?? (!empty($_SESSION['table_no']) ? 'dine-in' : 'dine-in');
+$defaultType=$selectedType;
 $defaultTable=$_POST['table_no'] ?? ($_SESSION['table_no'] ?? '');
+$defaultAddr=$_POST['delivery_address'] ?? '';
 $defaultPay=$_POST['pay'] ?? $methods[0];
 $defaultRef=$_POST['payment_ref'] ?? '';
 
@@ -46,8 +50,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     go('checkout.php');
   }
 
-  $type=in_array($_POST['type']??'',['dine-in','takeaway'],true)?$_POST['type']:'dine-in';
+  $type=in_array($_POST['type']??'',['dine-in','takeaway','delivery'],true)?$_POST['type']:'dine-in';
   $tableNo=$type==='dine-in' ? substr(trim((string)($_POST['table_no']??'')),0,20) : '';
+  $deliveryAddr=$type==='delivery' ? substr(trim((string)($_POST['delivery_address']??'')),0,255) : '';
+  $deliveryFee=$type==='delivery' ? $baseDeliveryFee : 0.0;
+  $total=round($afterDiscount+$svc+$tax+$deliveryFee,2);
   $pickupTime=substr(trim((string)($_POST['pickup_time']??'')),0,40);
   if($pickupTime==='ASAP') $pickupTime='';
   $pm=in_array($_POST['pay']??'',$methods,true)?$_POST['pay']:$methods[0];
@@ -56,6 +63,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 
   if(!$nickname){
     flash('Please enter a nickname so our team knows who to serve.','err');
+  } elseif($type==='delivery' && !$deliveryAddr){
+    flash('Please enter your delivery address.','err');
   } elseif($promoCode!=='' && $promoError){
     flash($promoError,'err');
   } else {
@@ -98,8 +107,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         $pdo->prepare('UPDATE users SET loyalty_points = loyalty_points - ? WHERE id = ?')->execute([$redeemPts,$custId]);
       }
 
-      $pdo->prepare('INSERT INTO orders(order_no,lookup_token,customer_id,guest_name,order_type,table_no,pickup_time,subtotal,promo_code,discount,points_redeemed,service_charge,tax,total,payment_method,payment_ref,notes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-        ->execute([$no,$token,$custId,$guestName,$type,$tableNo?:null,$pickupTime?:null,$sub,$promoApplied,$discount,$redeemPts,$svc,$tax,$total,$pm,$payRef?:null,substr($notes,0,300)]);
+      $pdo->prepare('INSERT INTO orders(order_no,lookup_token,customer_id,guest_name,order_type,table_no,delivery_address,delivery_fee,pickup_time,subtotal,promo_code,discount,points_redeemed,service_charge,tax,total,payment_method,payment_ref,notes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        ->execute([$no,$token,$custId,$guestName,$type,$tableNo?:null,$deliveryAddr?:null,$deliveryFee,$pickupTime?:null,$sub,$promoApplied,$discount,$redeemPts,$svc,$tax,$total,$pm,$payRef?:null,substr($notes,0,300)]);
       $oid=(int)$pdo->lastInsertId();
 
       $ins=$pdo->prepare('INSERT INTO order_items(order_id,product_id,product_name,options_text,price,qty) VALUES(?,?,?,?,?,?)');
@@ -161,7 +170,8 @@ head('Checkout'); ?>
       <?php if($redeemPts>0): ?><div class="flex justify-between text-green-700"><span>Loyalty points (<?=$redeemPts?> pts)</span><span>−<?=money($redeemPts)?></span></div><?php endif ?>
       <div class="flex justify-between"><span>Service charge</span><span><?=money($svc)?></span></div>
       <div class="flex justify-between"><span>Tax</span><span><?=money($tax)?></span></div>
-      <div class="flex justify-between font-semibold text-base pt-2 border-t border-line"><span>Total</span><span class="text-[#C978A1]"><?=money($total)?></span></div>
+      <div id="co-del-row" class="<?=$defaultType==='delivery'?'':'hidden'?> flex justify-between"><span>Delivery fee</span><span><?=money($baseDeliveryFee)?></span></div>
+      <div class="flex justify-between font-semibold text-base pt-2 border-t border-line"><span>Total</span><span id="co-total-val" class="text-[#C978A1]"><?=money($total)?></span></div>
       <?php if($u && $pointsToEarn>0): ?><p class="text-xs text-[#C978A1] pt-1">✨ You’ll earn <b>+<?=$pointsToEarn?> pts</b> when paid!</p><?php endif ?>
     </div>
   </div>
@@ -188,12 +198,16 @@ head('Checkout'); ?>
         <select id="order-type" name="type" class="<?=INP?> mt-1">
           <option value="dine-in" <?=$defaultType==='dine-in'?'selected':''?>>Dine-in</option>
           <option value="takeaway" <?=$defaultType==='takeaway'?'selected':''?>>Takeaway</option>
+          <option value="delivery" <?=$defaultType==='delivery'?'selected':''?>>Delivery (+<?=money($baseDeliveryFee)?>)</option>
         </select>
       </label>
       <label id="table-wrap" class="block text-sm">Table number <span class="text-mute">(optional)</span>
         <input maxlength="20" class="<?=INP?> mt-1" name="table_no" value="<?=e($defaultTable)?>" placeholder="e.g. Table 4">
       </label>
     </div>
+    <label id="addr-wrap" class="<?=$defaultType==='delivery'?'':'hidden'?> block text-sm">Delivery address <span class="text-mute">(required for delivery)</span>
+      <input id="delivery-address" maxlength="255" class="<?=INP?> mt-1" name="delivery_address" value="<?=e($defaultAddr)?>" placeholder="House #, Street, Barangay, Landmark">
+    </label>
     <label class="block text-sm">When would you like it?
       <select name="pickup_time" class="<?=INP?> mt-1">
         <option value="ASAP">As soon as possible (Now)</option>
@@ -215,15 +229,26 @@ head('Checkout'); ?>
         <input maxlength="80" class="<?=INP?> !py-2 mt-1 text-sm" name="payment_ref" value="<?=e($defaultRef)?>" placeholder="e.g. GCash Ref #123456789">
       </label>
     </div>
-    <button class="<?=BTN?> w-full">Confirm order · <?=money($total)?></button>
+    <button id="co-submit-btn" class="<?=BTN?> w-full">Confirm order · <?=money($total)?></button>
   </form>
 </div>
 <script>
 (function(){
   var typeSel=document.getElementById('order-type'), tableWrap=document.getElementById('table-wrap');
+  var addrWrap=document.getElementById('addr-wrap'), addrInp=document.getElementById('delivery-address');
+  var delRow=document.getElementById('co-del-row'), totEl=document.getElementById('co-total-val'), btnEl=document.getElementById('co-submit-btn');
   var paySel=document.getElementById('pay-method'), gcashBox=document.getElementById('gcash-box');
+  var sym=<?=json_encode(currency_symbol())?>, baseTot=<?=json_encode(round($afterDiscount+$svc+$tax,2))?>, delFee=<?=json_encode($baseDeliveryFee)?>;
   function sync(){
-    tableWrap.classList.toggle('hidden', typeSel.value!=='dine-in');
+    var t=typeSel.value;
+    tableWrap.classList.toggle('hidden', t!=='dine-in');
+    var isDel=(t==='delivery');
+    if(addrWrap) addrWrap.classList.toggle('hidden', !isDel);
+    if(addrInp) addrInp.required=isDel;
+    if(delRow) delRow.classList.toggle('hidden', !isDel);
+    var grand=baseTot+(isDel?delFee:0);
+    if(totEl) totEl.textContent=sym+grand.toFixed(2);
+    if(btnEl) btnEl.textContent='Confirm order · '+sym+grand.toFixed(2);
     var pm=(paySel.value||'').toLowerCase();
     gcashBox.classList.toggle('hidden', pm==='cash');
   }

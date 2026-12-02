@@ -102,3 +102,43 @@ CREATE TABLE IF NOT EXISTS order_feedback(
   FOREIGN KEY(order_id) REFERENCES orders(id) ON DELETE CASCADE,
   FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
+
+
+-- Delivery, COGS, Expenses, and Staff Shifts / Cash Drawer
+ALTER TABLE products
+  ADD COLUMN IF NOT EXISTS cost_price DECIMAL(10,2) NOT NULL DEFAULT 0 AFTER price;
+UPDATE products SET cost_price = ROUND(price * 0.40, 2) WHERE cost_price = 0;
+
+ALTER TABLE orders
+  MODIFY COLUMN order_type ENUM('dine-in','takeaway','delivery') DEFAULT 'dine-in',
+  ADD COLUMN IF NOT EXISTS delivery_address VARCHAR(255) NULL AFTER table_no,
+  ADD COLUMN IF NOT EXISTS delivery_fee DECIMAL(10,2) NOT NULL DEFAULT 0 AFTER delivery_address;
+
+CREATE TABLE IF NOT EXISTS expenses(
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  category VARCHAR(60) NOT NULL,
+  description VARCHAR(255) NOT NULL,
+  amount DECIMAL(10,2) NOT NULL,
+  expense_date DATE NOT NULL,
+  created_by INT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL,
+  INDEX(expense_date)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS shifts(
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  clock_in DATETIME NOT NULL,
+  clock_out DATETIME NULL,
+  opening_cash DECIMAL(10,2) NOT NULL DEFAULT 0,
+  cash_sales DECIMAL(10,2) NOT NULL DEFAULT 0,
+  expected_cash DECIMAL(10,2) NOT NULL DEFAULT 0,
+  closing_cash DECIMAL(10,2) NULL,
+  variance DECIMAL(10,2) NULL,
+  notes VARCHAR(255) NULL,
+  FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+  INDEX(user_id, clock_in)
+) ENGINE=InnoDB;
+
+INSERT IGNORE INTO cafe_settings(k,v) VALUES ('delivery_fee','50');

@@ -207,42 +207,116 @@ $offset=($page-1)*$perPage;
 
 $sql='SELECT o.*,u.name customer FROM orders o LEFT JOIN users u ON u.id=o.customer_id'.$whereSql." ORDER BY o.id DESC LIMIT $perPage OFFSET $offset";
 $s=$d->prepare($sql); $s->execute($params); $orders=$s->fetchAll();
+
+$itemPrevStmt=$d->prepare('SELECT product_name, qty FROM order_items WHERE order_id=?');
+$orderItemSummary=[];
+foreach($orders as $o){
+  $itemPrevStmt->execute([$o['id']]);
+  $rows=$itemPrevStmt->fetchAll();
+  $totQty=0; $first='';
+  foreach($rows as $r){ $totQty+=(int)$r['qty']; if($first==='') $first=$r['product_name']; }
+  $more=max(0,count($rows)-1);
+  $orderItemSummary[$o['id']]=['qty'=>$totQty,'preview'=>$first.($more>0?" +$more more":'')];
+}
+
+$statusCounts=$d->query('SELECT status, COUNT(*) c FROM orders GROUP BY status')->fetchAll(PDO::FETCH_KEY_PAIR);
+$allOrdersCount=array_sum($statusCounts);
 $exportQs=http_build_query(array_filter(['q'=>$q,'status'=>$status,'payment'=>$payment,'type'=>$otype,'from'=>$from,'to'=>$to,'format'=>'csv']));
+$hasExtraFilters=($payment!==''||$otype!==''||$from!==''||$to!=='');
+
+$statusBadge=fn($st)=>match($st){
+  'pending'=>'bg-amber-100 text-amber-900',
+  'confirmed'=>'bg-sky-100 text-sky-800',
+  'preparing'=>'bg-purple-100 text-purple-800',
+  'ready'=>'bg-green-100 text-green-800',
+  'completed'=>'bg-soft text-ink',
+  'cancelled'=>'bg-red-100 text-red-700',
+  default=>'bg-soft text-ink'
+};
+$payBadge=fn($ps)=>match($ps){
+  'paid'=>'bg-green-100 text-green-800',
+  'refunded'=>'bg-red-100 text-red-700',
+  default=>'bg-amber-100 text-amber-800'
+};
 
 head('Orders'); ?>
-<div class="flex flex-wrap items-end justify-between gap-3 mb-4">
-  <div><p class="text-xs font-semibold uppercase tracking-[.2em] text-mute">Order management</p><h1 class="font-display text-3xl font-semibold mt-0.5">Orders</h1><p class="text-sm text-mute mt-1"><?=$totalRows?> order<?=$totalRows!==1?'s':''?> found. Click any order ID to inspect, update status, or refund.</p></div>
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+  <div>
+    <h1 class="font-display text-2xl sm:text-3xl font-semibold">Orders</h1>
+    <p class="text-xs text-mute mt-0.5"><?=$totalRows?> matching order<?=$totalRows!==1?'s':''?> · click any row to inspect or update.</p>
+  </div>
   <div class="flex gap-2">
-    <a href="pos.php" class="<?=BTN?> !py-2 text-sm">+ Counter POS</a>
-    <a href="?<?=e($exportQs)?>" class="nav-action rounded-full border border-line bg-white px-4 py-2 text-sm hover:bg-soft">Export CSV</a>
+    <a href="pos.php" class="<?=BTN?> !py-2 !px-4 text-xs">+ Take Order</a>
+    <a href="?<?=e($exportQs)?>" class="nav-action rounded-full border border-line bg-white px-4 py-2 text-xs font-semibold hover:bg-soft">⬇ Export CSV</a>
   </div>
 </div>
-<form method="get" class="<?=card('p-4 mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-6 items-end')?>">
-  <label class="text-sm lg:col-span-2">Search<input class="<?=INP?> mt-1" name="q" value="<?=e($q)?>" placeholder="Order ID, customer, table, ref"></label>
-  <label class="text-sm">Status<select class="<?=INP?> mt-1" name="status"><option value="">All statuses</option><?php foreach(['pending','confirmed','preparing','ready','completed','cancelled'] as $value): ?><option value="<?=$value?>" <?=$status===$value?'selected':''?>><?=ucfirst($value)?></option><?php endforeach ?></select></label>
-  <label class="text-sm">Payment<select class="<?=INP?> mt-1" name="payment"><option value="">All payments</option><option value="unpaid" <?=$payment==='unpaid'?'selected':''?>>Unpaid</option><option value="paid" <?=$payment==='paid'?'selected':''?>>Paid</option><option value="refunded" <?=$payment==='refunded'?'selected':''?>>Refunded</option></select></label>
-  <label class="text-sm">Type<select class="<?=INP?> mt-1" name="type"><option value="">All types</option><option value="dine-in" <?=$otype==='dine-in'?'selected':''?>>Dine-in</option><option value="takeaway" <?=$otype==='takeaway'?'selected':''?>>Takeaway</option></select></label>
-  <button class="<?=BTN?>">Filter</button>
-  <label class="text-sm">From date<input class="<?=INP?> mt-1" type="date" name="from" value="<?=e($from)?>"></label>
-  <label class="text-sm">To date<input class="<?=INP?> mt-1" type="date" name="to" value="<?=e($to)?>"></label>
+
+<!-- One-Click Status Tabs -->
+<div class="flex gap-1.5 overflow-x-auto pb-2 mb-3 text-xs">
+  <a href="orders.php" class="rounded-full px-3.5 py-2 border whitespace-nowrap transition <?=$status===''?'bg-brand border-[#C978A1] font-bold text-ink':'bg-white border-line hover:bg-soft'?>">All (<?=$allOrdersCount?>)</a>
+  <?php foreach(['pending'=>'New','confirmed'=>'Confirmed','preparing'=>'Preparing','ready'=>'Ready','completed'=>'Completed','cancelled'=>'Cancelled'] as $sk=>$sl): ?>
+  <a href="?status=<?=$sk?>" class="rounded-full px-3.5 py-2 border whitespace-nowrap transition <?=$status===$sk?'bg-brand border-[#C978A1] font-bold text-ink':'bg-white border-line hover:bg-soft'?>"><?=$sl?> (<?=(int)($statusCounts[$sk]??0)?>)</a>
+  <?php endforeach ?>
+</div>
+
+<!-- Clean Search + Collapsible Extra Filters -->
+<form method="get" class="<?=card('p-3.5 mb-4 space-y-3')?>">
+  <?php if($status): ?><input type="hidden" name="status" value="<?=e($status)?>"><?php endif ?>
+  <div class="flex flex-wrap gap-2 items-center">
+    <div class="relative flex-1 min-w-[14rem]">
+      <input class="<?=INP?> !py-2 !pl-9 text-sm" name="q" value="<?=e($q)?>" placeholder="Search order #, customer, table, or ref…">
+      <span class="absolute left-3 top-1/2 -translate-y-1/2 text-mute text-xs">🔍</span>
+    </div>
+    <button class="<?=BTN?> !py-2 !px-5 text-sm">Search</button>
+    <?php if($q||$status||$hasExtraFilters): ?><a href="orders.php" class="text-xs text-mute underline px-2">Reset</a><?php endif ?>
+  </div>
+  <details <?=$hasExtraFilters?'open':''?> class="text-xs">
+    <summary class="cursor-pointer font-semibold text-mute hover:text-ink list-none">⚙ More filters (payment, type, date range)</summary>
+    <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5 mt-2.5 pt-2.5 border-t border-line/70">
+      <label>Payment<select class="<?=INP?> !py-1.5 mt-1 text-xs" name="payment"><option value="">All payments</option><option value="unpaid" <?=$payment==='unpaid'?'selected':''?>>Unpaid</option><option value="paid" <?=$payment==='paid'?'selected':''?>>Paid</option><option value="refunded" <?=$payment==='refunded'?'selected':''?>>Refunded</option></select></label>
+      <label>Type<select class="<?=INP?> !py-1.5 mt-1 text-xs" name="type"><option value="">All types</option><option value="dine-in" <?=$otype==='dine-in'?'selected':''?>>Dine-in</option><option value="takeaway" <?=$otype==='takeaway'?'selected':''?>>Takeaway</option></select></label>
+      <label>From<input class="<?=INP?> !py-1.5 mt-1 text-xs" type="date" name="from" value="<?=e($from)?>"></label>
+      <label>To<input class="<?=INP?> !py-1.5 mt-1 text-xs" type="date" name="to" value="<?=e($to)?>"></label>
+    </div>
+  </details>
 </form>
+
 <div class="<?=card('overflow-x-auto')?>">
   <table class="w-full min-w-[54rem] text-sm">
-    <thead><tr class="text-left text-xs uppercase tracking-wide text-mute"><th class="p-3">Order</th><th>Customer</th><th>Type</th><th>Date</th><th>Total</th><th>Status</th><th>Payment</th><th class="p-3 text-right">Actions</th></tr></thead>
+    <thead><tr class="text-left text-[11px] uppercase tracking-wider text-mute bg-light/70"><th class="p-3.5">Order & Time</th><th>Customer & Type</th><th>Items</th><th>Total</th><th>Status</th><th>Payment</th><th class="p-3.5 text-right">Actions</th></tr></thead>
     <tbody>
-      <?php foreach($orders as $o): ?>
-      <tr class="border-t border-line">
-        <td class="p-3 font-semibold"><a class="text-[#C978A1] hover:underline" href="?view=<?=$o['id']?>"><?=e($o['order_no'])?></a></td>
-        <td><?=e(order_display_name($o))?><?php if(!$o['customer_id']): ?> <span class="text-[10px] text-mute">(Guest)</span><?php endif ?></td>
-        <td><?=e($o['order_type'])?><?php if($o['table_no']): ?><div class="text-xs text-mute"><?=e($o['table_no'])?></div><?php endif ?></td>
-        <td><?=date('M j, Y g:i A',strtotime($o['created_at']))?></td>
-        <td><?=money($o['total'])?></td>
-        <td><span class="rounded-full bg-soft px-2 py-1 text-xs"><?=ucfirst(e($o['status']))?></span></td>
-        <td><?=ucfirst(e($o['payment_status']))?></td>
-        <td class="p-3 text-right whitespace-nowrap"><a class="mr-3 underline" href="?view=<?=$o['id']?>">Manage</a><a class="text-[#C978A1] underline" href="<?=BASE?>/receipt.php?order=<?=rawurlencode($o['order_no'])?>">Receipt</a></td>
+      <?php foreach($orders as $o): $sum=$orderItemSummary[$o['id']]??['qty'=>0,'preview'=>'']; ?>
+      <tr class="border-t border-line hover:bg-soft/30 transition-colors">
+        <td class="p-3.5">
+          <a class="font-bold text-[#C978A1] hover:underline" href="?view=<?=$o['id']?>"><?=e($o['order_no'])?></a>
+          <div class="text-[11px] text-mute"><?=date('M j, g:i A',strtotime($o['created_at']))?></div>
+        </td>
+        <td>
+          <div class="font-medium"><?=e(order_display_name($o))?><?php if(!$o['customer_id']): ?> <span class="text-[10px] text-mute">(Guest)</span><?php endif ?></div>
+          <div class="text-[11px] text-mute capitalize"><?=e($o['order_type'])?><?php if($o['table_no']): ?> · <b><?=e($o['table_no'])?></b><?php endif ?></div>
+        </td>
+        <td>
+          <div class="text-xs font-medium truncate max-w-[14rem]"><?=e($sum['preview']?:'—')?></div>
+          <div class="text-[11px] text-mute"><?=$sum['qty']?> item<?=$sum['qty']===1?'':'s'?></div>
+        </td>
+        <td class="font-bold"><?=money($o['total'])?></td>
+        <td><span class="rounded-full px-2.5 py-1 text-xs font-semibold <?=$statusBadge($o['status'])?>"><?=ucfirst(e($o['status']))?></span></td>
+        <td>
+          <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold <?=$payBadge($o['payment_status'])?>"><?=ucfirst(e($o['payment_status']))?></span>
+          <div class="text-[11px] text-mute mt-0.5"><?=e($o['payment_method'])?></div>
+        </td>
+        <td class="p-3.5 text-right whitespace-nowrap">
+          <div class="inline-flex items-center gap-1.5">
+            <?php if($o['payment_status']==='unpaid' && $o['status']!=='cancelled'): ?>
+            <form method="post" class="inline"><?=csrf()?><input type="hidden" name="order_id" value="<?=$o['id']?>"><input type="hidden" name="act" value="mark_paid"><button class="rounded-full bg-green-50 border border-green-300 px-2.5 py-1 text-xs font-semibold text-green-800 hover:bg-green-100">✓ Paid</button></form>
+            <?php endif ?>
+            <a class="rounded-full border border-line bg-white px-3 py-1 text-xs font-semibold hover:bg-soft" href="?view=<?=$o['id']?>">Manage</a>
+            <a class="rounded-full border border-line bg-white px-2.5 py-1 text-xs hover:bg-soft" title="Print receipt" href="<?=BASE?>/receipt.php?order=<?=rawurlencode($o['order_no'])?>">🖨</a>
+          </div>
+        </td>
       </tr>
       <?php endforeach ?>
-      <?php if(!$orders): ?><tr><td class="p-8 text-center text-mute" colspan="8">No orders found.</td></tr><?php endif ?>
+      <?php if(!$orders): ?><tr><td class="p-10 text-center text-mute" colspan="7">No orders match your filter.</td></tr><?php endif ?>
     </tbody>
   </table>
 </div>
