@@ -166,7 +166,7 @@ head('Reports'); ?>
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>
+<script src="<?=BASE?>/assets/vendor/chart.umd.min.js"></script>
 <script>
 if(window.Chart){
   new Chart(document.getElementById('repChart'),{

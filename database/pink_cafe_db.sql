@@ -77,10 +77,12 @@ CREATE TABLE orders(
   total DECIMAL(10,2) NOT NULL,
   payment_method VARCHAR(30),
   payment_ref VARCHAR(80) NULL,
+  gateway_session_id VARCHAR(120) NULL,
   cash_tendered DECIMAL(10,2) NULL,
   change_due DECIMAL(10,2) NULL,
   payment_status ENUM('unpaid','paid','refunded') DEFAULT 'unpaid',
-  status ENUM('pending','confirmed','preparing','ready','completed','cancelled') DEFAULT 'pending',
+  status ENUM('pending','confirmed','preparing','ready','out_for_delivery','completed','cancelled') DEFAULT 'pending',
+  rider_name VARCHAR(80) NULL,
   notes VARCHAR(300),
   reject_reason VARCHAR(200),
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -98,6 +100,8 @@ CREATE TABLE order_items(
   product_id INT NOT NULL,
   product_name VARCHAR(120),
   options_text VARCHAR(255) NULL,
+  options_json TEXT NULL,
+  ingredient_usage_json TEXT NULL,
   price DECIMAL(10,2) NOT NULL,
   qty INT NOT NULL,
   FOREIGN KEY(order_id) REFERENCES orders(id) ON DELETE CASCADE,
@@ -195,6 +199,36 @@ CREATE TABLE shifts(
   INDEX(user_id, clock_in)
 ) ENGINE=InnoDB;
 
+CREATE TABLE ingredients(
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL UNIQUE,
+  unit VARCHAR(20) NOT NULL DEFAULT 'g',
+  stock_qty DECIMAL(10,2) NOT NULL DEFAULT 0,
+  low_stock_threshold DECIMAL(10,2) NOT NULL DEFAULT 100,
+  cost_per_unit DECIMAL(10,4) NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE product_recipes(
+  product_id INT NOT NULL,
+  ingredient_id INT NOT NULL,
+  qty_needed DECIMAL(10,2) NOT NULL,
+  PRIMARY KEY(product_id, ingredient_id),
+  FOREIGN KEY(product_id) REFERENCES products(id) ON DELETE CASCADE,
+  FOREIGN KEY(ingredient_id) REFERENCES ingredients(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE product_recipe_option_usage(
+  product_id INT NOT NULL,
+  option_type ENUM('size','addons') NOT NULL,
+  option_name VARCHAR(80) NOT NULL,
+  ingredient_id INT NOT NULL,
+  qty_delta DECIMAL(10,2) NOT NULL,
+  PRIMARY KEY(product_id,option_type,option_name,ingredient_id),
+  FOREIGN KEY(product_id) REFERENCES products(id) ON DELETE CASCADE,
+  FOREIGN KEY(ingredient_id) REFERENCES ingredients(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 INSERT INTO cafe_settings VALUES
 ('cafe_name','Galleta Café'),
 ('tagline','Fresh coffee, sweet bites, cozy moments.'),
@@ -202,6 +236,11 @@ INSERT INTO cafe_settings VALUES
 ('payment_methods','Cash,GCash,Card'),
 ('tax_rate','0'),
 ('service_rate','0'),
+('delivery_fee','50'),
+('table_count','12'),
+('store_hours','Mon–Sun · 8:00 AM–9:00 PM'),
+('store_address','Galleta Café, Philippines'),
+('contact_email','hello@galleta.cafe'),
 ('gcash_details','GCash: 0917-000-0000 (Galleta Café). Enter your reference number below or pay at the counter.');
 
 INSERT INTO users(name,email,phone,password,role,loyalty_points) VALUES
@@ -242,6 +281,48 @@ INSERT INTO products(category_id,name,description,price,featured,best_seller,has
 (8,'French Fries','Freshly made french fries from our kitchen.',90,0,0,0,NULL),
 (8,'Nachos','Freshly made nachos from our kitchen.',120,0,0,0,NULL),
 (8,'Mozzarella Sticks','Freshly made mozzarella sticks from our kitchen.',130,0,0,0,NULL);
+
+UPDATE products SET cost_price = ROUND(price * 0.40, 2);
+
+INSERT INTO ingredients(name,unit,stock_qty,low_stock_threshold,cost_per_unit) VALUES
+('Espresso Beans','g',2500,500,0.95),
+('Fresh Milk','ml',10000,2000,0.09),
+('Matcha Powder','g',600,150,2.50),
+('Iced Cups (16oz)','pcs',300,50,4.50),
+('Large Cups (20oz)','pcs',200,40,5.50),
+('Oat Milk','ml',3000,500,0.16);
+
+INSERT INTO product_recipes(product_id,ingredient_id,qty_needed) VALUES
+(1,1,18),(1,2,180),(1,4,1),
+(2,1,18),(2,2,180),(2,4,1),
+(3,1,18),(3,4,1),
+(4,1,18),(4,2,200),(4,4,1),
+(5,1,18),(5,2,180),(5,4,1),
+(7,3,8),(7,2,200),(7,4,1);
+
+INSERT INTO product_recipe_option_usage(product_id,option_type,option_name,ingredient_id,qty_delta)
+SELECT p.id,'size','Large',i.id,6 FROM products p JOIN ingredients i ON i.name='Espresso Beans'
+WHERE p.name IN('Spanish Latte','Caramel Macchiato','Iced Americano','Cafe Latte','Vanilla Latte','Cappuccino');
+INSERT INTO product_recipe_option_usage(product_id,option_type,option_name,ingredient_id,qty_delta)
+SELECT p.id,'size','Large',i.id,60 FROM products p JOIN ingredients i ON i.name='Fresh Milk'
+WHERE p.name IN('Spanish Latte','Caramel Macchiato','Cafe Latte','Vanilla Latte','Cappuccino','Matcha Latte');
+INSERT INTO product_recipe_option_usage(product_id,option_type,option_name,ingredient_id,qty_delta)
+SELECT p.id,'size','Large',i.id,-1 FROM products p JOIN ingredients i ON i.name='Iced Cups (16oz)'
+WHERE p.name IN('Spanish Latte','Caramel Macchiato','Iced Americano','Cafe Latte','Vanilla Latte','Cappuccino','Matcha Latte');
+INSERT INTO product_recipe_option_usage(product_id,option_type,option_name,ingredient_id,qty_delta)
+SELECT p.id,'size','Large',i.id,1 FROM products p JOIN ingredients i ON i.name='Large Cups (20oz)'
+WHERE p.name IN('Spanish Latte','Caramel Macchiato','Iced Americano','Cafe Latte','Vanilla Latte','Cappuccino','Matcha Latte');
+INSERT INTO product_recipe_option_usage(product_id,option_type,option_name,ingredient_id,qty_delta)
+SELECT p.id,'addons','Oat Milk',i.id,-CASE WHEN p.name IN('Cafe Latte','Cappuccino','Matcha Latte') THEN 200 ELSE 180 END
+FROM products p JOIN ingredients i ON i.name='Fresh Milk'
+WHERE p.name IN('Spanish Latte','Caramel Macchiato','Cafe Latte','Vanilla Latte','Cappuccino','Matcha Latte');
+INSERT INTO product_recipe_option_usage(product_id,option_type,option_name,ingredient_id,qty_delta)
+SELECT p.id,'addons','Oat Milk',i.id,CASE WHEN p.name IN('Cafe Latte','Cappuccino','Matcha Latte') THEN 200 ELSE 180 END
+FROM products p JOIN ingredients i ON i.name='Oat Milk'
+WHERE p.name IN('Spanish Latte','Caramel Macchiato','Cafe Latte','Vanilla Latte','Cappuccino','Matcha Latte');
+INSERT INTO product_recipe_option_usage(product_id,option_type,option_name,ingredient_id,qty_delta)
+SELECT p.id,'addons','Extra Espresso Shot',i.id,9 FROM products p JOIN ingredients i ON i.name='Espresso Beans'
+WHERE p.name IN('Spanish Latte','Caramel Macchiato','Iced Americano','Cafe Latte','Vanilla Latte','Cappuccino');
 
 INSERT INTO promos(code,label,type,value,min_subtotal,active) VALUES
 ('WELCOME10','10% off your order','percent',10,0,1),

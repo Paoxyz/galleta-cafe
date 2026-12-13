@@ -58,6 +58,9 @@ if($c){$sql.=' AND p.category_id=?';$a[]=$c;}
 $s=$d->prepare($sql.' ORDER BY c.sort_order,p.featured DESC,p.name'); $s->execute($a); $prods=$s->fetchAll();
 $grouped=[]; foreach($prods as $p) $grouped[$p['cat']][]=$p;
 $optCatalog=drink_option_catalog();
+$defaultOptionTemp=array_key_first($optCatalog['temp']);
+$defaultOptionSize=array_key_first($optCatalog['size']);
+$defaultOptionSugar=array_key_first($optCatalog['sugar']);
 
 // Customer Hub Data: points, active coupons, cart summary, active/recent orders
 $points=$u ? user_points((int)$u['id']) : 0;
@@ -277,7 +280,7 @@ head('Menu'); ?>
         <label class="block text-xs font-semibold uppercase tracking-wide text-mute mb-1.5">Temperature</label>
         <div class="grid grid-cols-2 gap-2">
           <?php foreach($optCatalog['temp'] as $label=>$extra): ?>
-          <label class="opt-chip flex items-center gap-2 rounded-2xl border border-line px-3 py-2.5 text-sm cursor-pointer transition hover:bg-soft"><input type="radio" name="opt_temp" value="<?=e($label)?>" <?=$label==='Iced'?'checked':''?>> <?=e($label)?></label>
+          <label class="opt-chip flex items-center gap-2 rounded-2xl border border-line px-3 py-2.5 text-sm cursor-pointer transition hover:bg-soft"><input type="radio" name="opt_temp" value="<?=e($label)?>" <?=$label===$defaultOptionTemp?'checked':''?>> <?=e($label)?></label>
           <?php endforeach ?>
         </div>
       </div>
@@ -285,7 +288,7 @@ head('Menu'); ?>
         <label class="block text-xs font-semibold uppercase tracking-wide text-mute mb-1.5">Size</label>
         <div class="grid grid-cols-2 gap-2">
           <?php foreach($optCatalog['size'] as $label=>$extra): ?>
-          <label class="opt-chip flex items-center justify-between gap-2 rounded-2xl border border-line px-3 py-2.5 text-sm cursor-pointer transition hover:bg-soft"><span><input type="radio" name="opt_size" value="<?=e($label)?>" data-extra="<?=$extra?>" <?=$label==='Regular'?'checked':''?>> <?=e($label)?></span><?php if($extra>0): ?><span class="text-xs text-mute">+<?=money($extra)?></span><?php endif ?></label>
+          <label class="opt-chip flex items-center justify-between gap-2 rounded-2xl border border-line px-3 py-2.5 text-sm cursor-pointer transition hover:bg-soft"><span><input type="radio" name="opt_size" value="<?=e($label)?>" data-extra="<?=$extra?>" <?=$label===$defaultOptionSize?'checked':''?>> <?=e($label)?></span><?php if($extra>0): ?><span class="text-xs text-mute">+<?=money($extra)?></span><?php endif ?></label>
           <?php endforeach ?>
         </div>
       </div>
@@ -293,7 +296,7 @@ head('Menu'); ?>
         <label class="block text-xs font-semibold uppercase tracking-wide text-mute mb-1.5">Sweetness</label>
         <select name="opt_sugar" class="<?=INP?> !py-2.5 text-sm">
           <?php foreach($optCatalog['sugar'] as $label=>$extra): ?>
-          <option value="<?=e($label)?>" <?=$label==='100%'?'selected':''?>><?=e($label)?> sugar</option>
+          <option value="<?=e($label)?>" <?=$label===$defaultOptionSugar?'selected':''?>><?=e($label)?> sugar</option>
           <?php endforeach ?>
         </select>
       </div>
@@ -330,9 +333,9 @@ head('Menu'); ?>
       titleEl.textContent=btn.dataset.name;
       basePrice=parseFloat(btn.dataset.price||'0');
       modal.querySelectorAll('input[name="opt_addons[]"]').forEach(function(c){ c.checked=false; });
-      var defTemp=modal.querySelector('input[name="opt_temp"][value="Iced"]'); if(defTemp) defTemp.checked=true;
-      var defSize=modal.querySelector('input[name="opt_size"][value="Regular"]'); if(defSize) defSize.checked=true;
-      var defSugar=modal.querySelector('select[name="opt_sugar"]'); if(defSugar) defSugar.value='100%';
+      var defTemp=modal.querySelector('input[name="opt_temp"]'); if(defTemp) defTemp.checked=true;
+      var defSize=modal.querySelector('input[name="opt_size"]'); if(defSize) defSize.checked=true;
+      var defSugar=modal.querySelector('select[name="opt_sugar"]'); if(defSugar) defSugar.selectedIndex=0;
       updateModalPrice();
       modal.classList.remove('hidden'); modal.classList.add('flex');
     });

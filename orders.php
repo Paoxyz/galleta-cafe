@@ -147,15 +147,18 @@ if($u && !$lookup){
   $os=$s->fetchAll();
 }
 
-$flow=['pending'=>'Pending','confirmed'=>'Accepted','preparing'=>'Preparing','ready'=>'Ready','completed'=>'Completed'];
-$flowKeys=array_keys($flow);
+$flowBase=['pending'=>'Pending','confirmed'=>'Accepted','preparing'=>'Preparing','ready'=>'Ready','completed'=>'Completed'];
 
-function show_order(array $o, array $items, array $flow, array $flowKeys, bool $isLookup=false){
+function show_order(array $o, array $items, array $flowBase, array $unusedKeys=[], bool $isLookup=false){
+  $flow=$o['order_type']==='delivery'
+    ? ['pending'=>'Pending','confirmed'=>'Accepted','preparing'=>'Preparing','ready'=>'Ready','out_for_delivery'=>'Out for Delivery','completed'=>'Delivered']
+    : $flowBase;
+  $flowKeys=array_keys($flow);
   $step=array_search($o['status'],$flowKeys,true);
-  $label=$flow[$o['status']]??ucfirst($o['status']);
+  $label=$flow[$o['status']]??ucwords(str_replace('_',' ',$o['status']));
   $tok=$o['lookup_token']??'';
   $ticketUrl=BASE.'/ticket.php?order='.rawurlencode($o['order_no']).($tok?'&token='.rawurlencode($tok):'');
-  $isLive=in_array($o['status'],['pending','confirmed','preparing','ready'],true);
+  $isLive=in_array($o['status'],['pending','confirmed','preparing','ready','out_for_delivery'],true);
   ?>
 <div data-reveal class="<?=card('p-4 sm:p-5 mb-4')?>">
   <div class="flex items-start justify-between flex-wrap gap-2">
@@ -173,6 +176,11 @@ function show_order(array $o, array $items, array $flow, array $flowKeys, bool $
     <?php if(!empty($o['pickup_time'])): ?> · 🕒 <?=e($o['pickup_time'])?><?php endif ?>
     <?php if(!empty($o['payment_ref'])): ?> · Ref: <?=e($o['payment_ref'])?><?php endif ?>
   </div>
+  <?php if(!empty($o['delivery_address'])): ?>
+  <div class="text-xs bg-sky-50 border border-sky-200 text-sky-900 rounded-xl px-3 py-2 mt-2">
+    🛵 <b>Delivery:</b> <?=e($o['delivery_address'])?><?php if(!empty($o['rider_name'])): ?> · Rider: <b><?=e($o['rider_name'])?></b><?php endif ?>
+  </div>
+  <?php endif ?>
   <?php if($step!==false): ?>
   <div class="flex gap-1.5 my-3.5"><?php foreach($flowKeys as $k=>$f): ?><div class="flex-1 h-2 rounded-full transition-all duration-500 <?=$k<=$step?'bg-gradient-to-r from-brand to-[#C978A1]':'bg-soft'?>"></div><?php endforeach ?></div>
   <?php endif ?>
@@ -189,8 +197,11 @@ function show_order(array $o, array $items, array $flow, array $flowKeys, bool $
     </div>
     <?php endforeach ?>
   </div>
-  <?php if(!empty($o['promo_code']) && (float)$o['discount']>0): ?>
-  <div class="text-xs text-green-700 mt-3 text-right">Promo <?=e($o['promo_code'])?>: −<?=money($o['discount'])?></div>
+  <?php if((float)($o['delivery_fee']??0)>0): ?>
+  <div class="text-xs text-mute mt-2 text-right">Delivery fee: <?=money($o['delivery_fee'])?></div>
+  <?php endif ?>
+  <?php if(!empty($o['promo_code']) || (float)$o['discount']>0 || (int)($o['points_redeemed']??0)>0): ?>
+  <div class="text-xs text-green-700 mt-1 text-right">Discount<?=!empty($o['promo_code'])?' ('.e($o['promo_code']).')':''?><?=!empty($o['points_redeemed'])?' · '.(int)$o['points_redeemed'].' pts':''?>: −<?=money($o['discount'])?></div>
   <?php endif ?>
   <?php if($o['reject_reason']): ?><p class="text-sm text-red-700 mt-2">Reason: <?=e($o['reject_reason'])?></p><?php endif ?>
   <div class="flex flex-wrap items-center justify-between gap-3 mt-4 pt-3 border-t border-line">
@@ -259,14 +270,14 @@ head('My Orders',true); ?>
     <button class="<?=BTN?>">Check order</button>
   </form>
   <?php if($lookupError): ?><div class="rounded-2xl bg-red-100 text-red-800 px-4 py-3 mb-4 text-sm"><?=e($lookupError)?></div><?php endif;
-  if($found){ show_order($found,$items,$flow,$flowKeys,true); }
+  if($found){ show_order($found,$items,$flowBase,[],true); }
   if($u && !$lookup): ?>
     <h2 class="mb-3 font-medium">Your recent orders</h2>
     <?php if(!$os): ?><div class="<?=card('p-10 text-center text-mute')?>">No orders yet.</div><?php endif;
     foreach($os as $o){
       $i=$d->prepare('SELECT oi.*,p.image FROM order_items oi LEFT JOIN products p ON p.id=oi.product_id WHERE oi.order_id=?');
       $i->execute([$o['id']]);
-      show_order($o,$i->fetchAll(),$flow,$flowKeys,false);
+      show_order($o,$i->fetchAll(),$flowBase,[],false);
     }
   endif; ?>
 </div>

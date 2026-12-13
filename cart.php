@@ -74,7 +74,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     if($lineKey!=='' && isset($_SESSION['cart'][$lineKey])){
       $_SESSION['cart'][$lineKey]['qty']++;
     } else {
-      $opt=['text'=>'','extra'=>0.0];
+      $opt=['text'=>'','extra'=>0.0,'data'=>[]];
       if(!empty($prod['has_options']) && (isset($_POST['opt_temp'])||isset($_POST['opt_size'])||isset($_POST['opt_sugar'])||isset($_POST['opt_addons']))){
         $opt=parse_drink_options($_POST);
       }
@@ -82,7 +82,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
       if(isset($_SESSION['cart'][$k])){
         $_SESSION['cart'][$k]['qty']++;
       } else {
-        $_SESSION['cart'][$k]=['product_id'=>$id,'qty'=>1,'options'=>$opt['text'],'extra'=>$opt['extra']];
+        $_SESSION['cart'][$k]=['product_id'=>$id,'qty'=>1,'options'=>$opt['text'],'extra'=>$opt['extra'],'options_data'=>$opt['data']];
       }
     }
     $respond(true);

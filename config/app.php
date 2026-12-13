@@ -3,12 +3,16 @@
 date_default_timezone_set('Asia/Manila');
 
 $__env = is_file(__DIR__.'/env.php') ? (array)require __DIR__.'/env.php' : [];
-define('BASE', (string)($__env['base'] ?? '/galleta-cafe'));
-define('DB_HOST', (string)($__env['db_host'] ?? 'localhost'));
-define('DB_NAME', (string)($__env['db_name'] ?? 'pink_cafe_db'));
-define('DB_USER', (string)($__env['db_user'] ?? 'root'));
-define('DB_PASS', (string)($__env['db_pass'] ?? ''));
-define('APP_ENV', (string)($__env['env'] ?? 'local'));
+function env_cfg(string $key, $default = '') {
+  global $__env;
+  return $__env[$key] ?? $default;
+}
+define('BASE', (string)env_cfg('base', '/galleta-cafe'));
+define('DB_HOST', (string)env_cfg('db_host', 'localhost'));
+define('DB_NAME', (string)env_cfg('db_name', 'pink_cafe_db'));
+define('DB_USER', (string)env_cfg('db_user', 'root'));
+define('DB_PASS', (string)env_cfg('db_pass', ''));
+define('APP_ENV', (string)env_cfg('env', 'local'));
 
 if (session_status() === PHP_SESSION_NONE) {
   $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
@@ -145,8 +149,8 @@ function img(array $p, $class = 'w-full h-40 object-cover'): string {
   return '<img src="'.e($photo).'" onerror="this.onerror=null;this.src=\''.e($localFallback).'\';" class="'.e($class).'" alt="'.e($name).'" loading="lazy">';
 }
 
-// --- Drink customization options ---
-function drink_option_catalog(): array {
+// --- Drink customization options & dynamic table list ---
+function default_drink_options(): array {
   return [
     'temp' => ['Iced' => 0, 'Hot' => 0],
     'size' => ['Regular' => 0, 'Large' => 20],
@@ -161,8 +165,36 @@ function drink_option_catalog(): array {
   ];
 }
 
-function parse_drink_options(array $src): array {
-  $cat = drink_option_catalog();
+function drink_option_catalog(): array {
+  $defaults = default_drink_options();
+  $raw = (string)setting('drink_options_json', '');
+  if ($raw !== '') {
+    $decoded = json_decode($raw, true);
+    if (is_array($decoded)) {
+      foreach (['temp', 'size', 'sugar', 'addons'] as $group) {
+        if (isset($decoded[$group]) && is_array($decoded[$group]) && $decoded[$group]) {
+          $clean = [];
+          foreach ($decoded[$group] as $k => $v) {
+            $label = trim((string)$k);
+            if ($label !== '') $clean[$label] = max(0.0, (float)$v);
+          }
+          if ($clean) $defaults[$group] = $clean;
+        }
+      }
+    }
+  }
+  return $defaults;
+}
+
+function cafe_tables(): array {
+  $count = max(1, min(50, (int)setting('table_count', 12)));
+  $out = [];
+  for ($i = 1; $i <= $count; $i++) $out[] = 'Table '.$i;
+  return $out;
+}
+
+function parse_drink_options(array $src, ?array $cat = null): array {
+  $cat = $cat ?? drink_option_catalog();
   $parts = [];
   $extra = 0.0;
   $temp = (string)($src['opt_temp'] ?? '');
@@ -191,7 +223,11 @@ function parse_drink_options(array $src): array {
   }
   sort($pickedAddons);
   foreach ($pickedAddons as $a) $parts[] = '+'.$a;
-  return ['text' => implode(' · ', $parts), 'extra' => round($extra, 2)];
+  return [
+    'text' => implode(' · ', $parts),
+    'extra' => round($extra, 2),
+    'data' => ['temp'=>isset($cat['temp'][$temp]) ? $temp : '', 'size'=>isset($cat['size'][$size]) ? $size : '', 'sugar'=>isset($cat['sugar'][$sugar]) ? $sugar : '', 'addons'=>$pickedAddons],
+  ];
 }
 
 // --- Cart helpers (supports legacy int format & line-item array format) ---
@@ -203,7 +239,7 @@ function cart_raw(): array {
       $pid = (int)$k;
       $qty = (int)$v;
       if ($pid > 0 && $qty > 0) {
-        $normalized[(string)$pid] = ['product_id' => $pid, 'qty' => $qty, 'options' => '', 'extra' => 0.0];
+        $normalized[(string)$pid] = ['product_id' => $pid, 'qty' => $qty, 'options' => '', 'extra' => 0.0, 'options_data'=>[]];
       }
     } elseif (is_array($v) && !empty($v['product_id']) && !empty($v['qty'])) {
       $normalized[(string)$k] = [
@@ -211,6 +247,7 @@ function cart_raw(): array {
         'qty' => max(1, (int)$v['qty']),
         'options' => (string)($v['options'] ?? ''),
         'extra' => (float)($v['extra'] ?? 0),
+        'options_data' => is_array($v['options_data']??null) ? $v['options_data'] : [],
       ];
     }
   }
@@ -280,6 +317,7 @@ function cart_load_items(bool $availableOnly = false): array {
       'qty' => $qty,
       'line_total' => $lineTotal,
       'options' => $line['options'],
+      'options_data' => $line['options_data'],
       'available' => (int)$p['available'],
       'stock_qty' => $p['stock_qty'],
     ];
@@ -325,12 +363,63 @@ function user_points(int $userId): int {
   return (int)$s->fetchColumn();
 }
 
+function recipe_ingredient_usage(PDO $pdo, int $productId, int $qty, array $optionsData = []): array {
+  if ($productId < 1 || $qty < 1) return [];
+  $usage=[];
+  $rec=$pdo->prepare('SELECT ingredient_id,qty_needed FROM product_recipes WHERE product_id=?');
+  $rec->execute([$productId]);
+  foreach($rec->fetchAll() as $row) $usage[(int)$row['ingredient_id']]=(float)$row['qty_needed']*$qty;
+
+  $selected=[];
+  if(!empty($optionsData['size'])) $selected[]=['size',(string)$optionsData['size']];
+  foreach((array)($optionsData['addons']??[]) as $addon) $selected[]=['addons',(string)$addon];
+  $mod=$pdo->prepare('SELECT ingredient_id,qty_delta FROM product_recipe_option_usage WHERE product_id=? AND option_type=? AND option_name=?');
+  foreach($selected as [$type,$name]){
+    $mod->execute([$productId,$type,$name]);
+    foreach($mod->fetchAll() as $row){
+      $ingredientId=(int)$row['ingredient_id'];
+      $usage[$ingredientId]=($usage[$ingredientId]??0)+(float)$row['qty_delta']*$qty;
+    }
+  }
+  foreach($usage as $ingredientId=>$amount){
+    $usage[$ingredientId]=round(max(0,$amount),2);
+    if($usage[$ingredientId]<=0) unset($usage[$ingredientId]);
+  }
+  return $usage;
+}
+
+function deduct_order_ingredients(PDO $pdo, array $qtyByProductId, array $optionLines = []): array {
+  if(!$qtyByProductId) return [];
+  if(!$optionLines){
+    foreach($qtyByProductId as $pid=>$qty) $optionLines[]=['id'=>(int)$pid,'qty'=>(int)$qty,'options_data'=>[]];
+  }
+  $lineUsages=[]; $totalUsage=[];
+  foreach($optionLines as $line){
+    $usage=recipe_ingredient_usage($pdo,(int)$line['id'],(int)$line['qty'],(array)($line['options_data']??[]));
+    $lineUsages[]=$usage;
+    foreach($usage as $ingredientId=>$amount) $totalUsage[$ingredientId]=($totalUsage[$ingredientId]??0)+$amount;
+  }
+  $upd=$pdo->prepare('UPDATE ingredients SET stock_qty=GREATEST(0,stock_qty-?) WHERE id=?');
+  foreach($totalUsage as $ingredientId=>$amount) if($amount>0) $upd->execute([round($amount,2),(int)$ingredientId]);
+  return $lineUsages;
+}
+
 function restore_order_stock(PDO $pdo, int $orderId): void {
-  $items = $pdo->prepare('SELECT product_id, qty FROM order_items WHERE order_id = ?');
+  $items = $pdo->prepare('SELECT product_id, qty, options_json, ingredient_usage_json FROM order_items WHERE order_id = ?');
   $items->execute([$orderId]);
+  $rows = $items->fetchAll();
   $upd = $pdo->prepare('UPDATE products SET stock_qty = stock_qty + ?, available = IF(stock_qty + ? > 0, 1, available) WHERE id = ? AND stock_qty IS NOT NULL');
-  foreach ($items->fetchAll() as $it) {
+  $ingUpd = $pdo->prepare('UPDATE ingredients SET stock_qty = stock_qty + ? WHERE id = ?');
+  foreach ($rows as $it) {
     $upd->execute([(int)$it['qty'], (int)$it['qty'], (int)$it['product_id']]);
+    $snapshot=json_decode((string)($it['ingredient_usage_json']??''),true);
+    if(!is_array($snapshot)){
+      $optionData=json_decode((string)($it['options_json']??''),true);
+      $snapshot=recipe_ingredient_usage($pdo,(int)$it['product_id'],(int)$it['qty'],is_array($optionData)?$optionData:[]);
+    }
+    foreach($snapshot as $ingredientId=>$addBack){
+      if((float)$addBack>0) $ingUpd->execute([(float)$addBack,(int)$ingredientId]);
+    }
   }
   $ord = $pdo->prepare('SELECT customer_id, points_redeemed FROM orders WHERE id = ? LIMIT 1');
   $ord->execute([$orderId]);
@@ -338,6 +427,16 @@ function restore_order_stock(PDO $pdo, int $orderId): void {
   if ($row && !empty($row['customer_id']) && (int)$row['points_redeemed'] > 0) {
     $pdo->prepare('UPDATE users SET loyalty_points = loyalty_points + ? WHERE id = ?')->execute([(int)$row['points_redeemed'], (int)$row['customer_id']]);
     $pdo->prepare('UPDATE orders SET points_redeemed = 0 WHERE id = ?')->execute([$orderId]);
+  }
+}
+
+function refund_order_points(PDO $pdo, int $orderId): void {
+  $ord = $pdo->prepare('SELECT customer_id, points_earned FROM orders WHERE id = ? LIMIT 1');
+  $ord->execute([$orderId]);
+  $row = $ord->fetch();
+  if ($row && !empty($row['customer_id']) && (int)$row['points_earned'] > 0) {
+    $pdo->prepare('UPDATE users SET loyalty_points = GREATEST(0, loyalty_points - ?) WHERE id = ?')->execute([(int)$row['points_earned'], (int)$row['customer_id']]);
+    $pdo->prepare('UPDATE orders SET points_earned = 0 WHERE id = ?')->execute([$orderId]);
   }
 }
 
@@ -376,3 +475,5 @@ function record_login_failure(string $email): void {
 function clear_login_failures(string $email): void {
   db()->prepare('DELETE FROM login_attempts WHERE email = ? OR attempted_at < NOW() - INTERVAL 1 DAY')->execute([strtolower($email)]);
 }
+
+require_once __DIR__.'/integrations.php';

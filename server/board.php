@@ -24,6 +24,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     'confirm'=>['from'=>'pending','to'=>'confirmed'],
     'prepare'=>['from'=>'confirmed','to'=>'preparing'],
     'ready'=>['from'=>'preparing','to'=>'ready'],
+    'dispatch'=>['from'=>'ready','to'=>'out_for_delivery'],
+    'deliver'=>['from'=>'out_for_delivery','to'=>'completed'],
     'complete'=>['from'=>'ready','to'=>'completed'],
     'back_prepare'=>['from'=>'ready','to'=>'preparing'],
   ];
@@ -84,8 +86,13 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         flash("Order {$ord['order_no']} was already updated.");
         go('server/board.php');
       }
-      $pdo->prepare('UPDATE orders SET status=?, server_id=? WHERE id=?')->execute([$rule['to'],$me['id'],$id]);
-      if($a==='complete'){
+      if($a==='dispatch'){
+        $rider=substr(trim((string)($_POST['rider_name']??'')),0,80);
+        $pdo->prepare('UPDATE orders SET status=?, rider_name=?, server_id=? WHERE id=?')->execute([$rule['to'],$rider?:null,$me['id'],$id]);
+      } else {
+        $pdo->prepare('UPDATE orders SET status=?, server_id=? WHERE id=?')->execute([$rule['to'],$me['id'],$id]);
+      }
+      if($a==='complete' || $a==='deliver'){
         record_order_paid($pdo,$id);
       }
       $pdo->commit();
@@ -106,8 +113,8 @@ $filterPay=(string)($_GET['pay']??'');
 $filterStation=(string)($_GET['station']??'');
 $search=trim((string)($_GET['q']??''));
 
-$cols=['pending'=>'New','confirmed'=>'Confirmed','preparing'=>'Preparing','ready'=>'Ready','completed'=>'Completed'];
-$btn=['pending'=>['confirm','Accept'],'confirmed'=>['prepare','Start preparing'],'preparing'=>['ready','Mark ready'],'ready'=>['complete','Serve & Complete']];
+$cols=['pending'=>'New','confirmed'=>'Confirmed','preparing'=>'Preparing','ready'=>'Ready','out_for_delivery'=>'Out for Delivery','completed'=>'Completed'];
+$btn=['pending'=>['confirm','Accept'],'confirmed'=>['prepare','Start preparing'],'preparing'=>['ready','Mark ready'],'ready'=>['complete','Serve & Complete'],'out_for_delivery'=>['deliver','Delivered & Complete']];
 
 $allOs=$pdo->query("SELECT o.*,u.name cust FROM orders o LEFT JOIN users u ON u.id=o.customer_id WHERE o.status<>'cancelled' AND (o.status<>'completed' OR DATE(o.created_at)=CURDATE()) ORDER BY o.id")->fetchAll();
 $it=$pdo->prepare('SELECT oi.*, COALESCE(p.has_options,0) is_drink FROM order_items oi LEFT JOIN products p ON p.id=oi.product_id WHERE oi.order_id=?');
@@ -210,7 +217,7 @@ head('Order Board'); ?>
   <button type="button" onclick="window.location.reload()" class="<?=BTN?> !py-1.5 !px-4 text-xs">Refresh now</button>
 </div>
 
-<div class="flex lg:grid lg:grid-cols-5 gap-3 overflow-x-auto pb-3">
+<div class="flex lg:grid lg:grid-cols-6 gap-3 overflow-x-auto pb-3">
 <?php foreach($cols as $st=>$label): ?>
   <section class="min-w-[17rem] lg:min-w-0 flex-1">
     <h2 class="font-semibold mb-2.5 flex items-center justify-between"><span><?=$label?></span><span class="text-xs bg-soft text-[#C978A1] font-semibold rounded-full px-2.5 py-0.5"><?=$cnt[$st]??0?></span></h2>
@@ -230,7 +237,7 @@ head('Order Board'); ?>
         <a href="<?=BASE?>/receipt.php?order=<?=rawurlencode($o['order_no'])?>" class="text-xs font-semibold text-[#C978A1] hover:underline shrink-0">Receipt</a>
       </div>
       <?php if(!empty($o['pickup_time'])): ?><div class="mt-1 inline-block rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 text-[10px] font-semibold">🕒 <?=e($o['pickup_time'])?></div><?php endif ?>
-      <?php if(!empty($o['delivery_address'])): ?><p class="text-[11px] bg-sky-50 border border-sky-200 text-sky-900 rounded-xl p-2 mt-1.5">🛵 <?=e($o['delivery_address'])?></p><?php endif ?>
+      <?php if(!empty($o['delivery_address'])): ?><p class="text-[11px] bg-sky-50 border border-sky-200 text-sky-900 rounded-xl p-2 mt-1.5">🛵 <?=e($o['delivery_address'])?><?php if(!empty($o['rider_name'])): ?><br><b>Rider:</b> <?=e($o['rider_name'])?><?php endif ?></p><?php endif ?>
       <ul class="text-sm my-2 space-y-1">
         <?php foreach($orderItems as $x):
           $dim=($filterStation==='barista' && !(int)$x['is_drink']) || ($filterStation==='kitchen' && (int)$x['is_drink']);
@@ -265,7 +272,12 @@ head('Order Board'); ?>
       <form method="post" class="space-y-2">
         <?=csrf()?>
         <input type="hidden" name="id" value="<?=$o['id']?>">
+        <?php if($st==='ready' && $o['order_type']==='delivery'): ?>
+        <input class="<?=INP?> !py-1.5 !px-2.5 text-xs" name="rider_name" placeholder="Rider name (optional)">
+        <button name="act" value="dispatch" class="<?=BTN?> w-full !py-2.5 text-sm">🛵 Dispatch Delivery</button>
+        <?php else: ?>
         <button name="act" value="<?=$btn[$st][0]?>" class="<?=BTN?> w-full !py-2.5 text-sm"><?=$btn[$st][1]?></button>
+        <?php endif ?>
         <?php if($st==='ready'): ?>
         <button name="act" value="back_prepare" class="w-full text-[11px] text-mute hover:text-ink underline">← Move back to preparing</button>
         <?php endif ?>

@@ -17,16 +17,17 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     }
     if($act==='status'){
       $newStatus=(string)($_POST['status']??'');
-      if(in_array($newStatus,['pending','confirmed','preparing','ready','completed','cancelled'],true)){
+      if(in_array($newStatus,['pending','confirmed','preparing','ready','out_for_delivery','completed','cancelled'],true)){
         $wasCancelled=$ord['status']==='cancelled';
         $reason=trim((string)($_POST['reject_reason']??''));
-        $d->prepare('UPDATE orders SET status=?, reject_reason=IF(?<>"",?,reject_reason) WHERE id=?')
-          ->execute([$newStatus,$reason,substr($reason,0,200),$oid]);
+        $rider=substr(trim((string)($_POST['rider_name']??'')),0,80);
+        $d->prepare('UPDATE orders SET status=?, rider_name=IF(?<>"",?,rider_name), reject_reason=IF(?<>"",?,reject_reason) WHERE id=?')
+          ->execute([$newStatus,$rider,$rider,$reason,substr($reason,0,200),$oid]);
         if($newStatus==='cancelled' && !$wasCancelled) restore_order_stock($d,$oid);
         if($newStatus==='completed') record_order_paid($d,$oid);
         $d->commit();
         log_act("admin order {$ord['order_no']}: status -> $newStatus");
-        flash("Order {$ord['order_no']} updated to ".ucfirst($newStatus).'.');
+        flash("Order {$ord['order_no']} updated to ".ucwords(str_replace('_',' ',$newStatus)).'.');
         go('admin/orders.php?view='.$oid);
       }
     } elseif($act==='mark_paid'){
@@ -45,10 +46,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         flash('Only paid orders can be refunded.','err');
       } else {
         $d->prepare("UPDATE orders SET payment_status='refunded', status='cancelled', reject_reason=COALESCE(NULLIF(reject_reason,''),'Refunded by admin') WHERE id=?")->execute([$oid]);
+        refund_order_points($d,$oid);
         if($ord['status']!=='cancelled') restore_order_stock($d,$oid);
         $d->commit();
         log_act("admin order {$ord['order_no']}: refunded");
-        flash("Order {$ord['order_no']} marked as refunded.");
+        flash("Order {$ord['order_no']} refunded (stock & loyalty points reconciled).");
       }
       go('admin/orders.php?view='.$oid);
     }
@@ -95,10 +97,13 @@ if($viewId>0){
       </div>
       <div class="border-t border-line pt-3 text-sm space-y-1">
         <div class="flex justify-between"><span>Subtotal</span><span><?=money($ord['subtotal'])?></span></div>
-        <?php if((float)$ord['discount']>0): ?><div class="flex justify-between text-green-700"><span>Discount (<?=e($ord['promo_code']?:'Promo')?>)</span><span>−<?=money($ord['discount'])?></span></div><?php endif ?>
+        <?php if((float)$ord['discount']>0): ?><div class="flex justify-between text-green-700"><span>Discount (<?=e($ord['promo_code']?:'Promo')?><?=!empty($ord['points_redeemed'])?' + '.(int)$ord['points_redeemed'].' pts':''?>)</span><span>−<?=money($ord['discount'])?></span></div><?php endif ?>
         <div class="flex justify-between"><span>Service charge</span><span><?=money($ord['service_charge'])?></span></div>
         <div class="flex justify-between"><span>Tax</span><span><?=money($ord['tax'])?></span></div>
+        <?php if((float)($ord['delivery_fee']??0)>0): ?><div class="flex justify-between"><span>Delivery fee</span><span><?=money($ord['delivery_fee'])?></span></div><?php endif ?>
         <div class="flex justify-between font-semibold text-base pt-2 border-t border-line"><span>Total</span><span><?=money($ord['total'])?></span></div>
+        <?php if(!empty($ord['cash_tendered'])): ?><div class="flex justify-between text-xs text-mute"><span>Cash tendered</span><span><?=money($ord['cash_tendered'])?></span></div><?php endif ?>
+        <?php if($ord['change_due']!==null): ?><div class="flex justify-between text-xs font-medium"><span>Change due</span><span><?=money($ord['change_due'])?></span></div><?php endif ?>
       </div>
       <?php if($cn=order_clean_notes($ord)): ?><p class="text-xs bg-soft rounded-2xl p-3"><b>Notes:</b> <?=e($cn)?></p><?php endif ?>
       <?php if($ord['reject_reason']): ?><p class="text-xs bg-red-50 text-red-800 rounded-2xl p-3"><b>Cancel/Reject reason:</b> <?=e($ord['reject_reason'])?></p><?php endif ?>
@@ -107,10 +112,14 @@ if($viewId>0){
     <div class="space-y-4">
       <div class="<?=card('p-5 space-y-3 text-sm')?>">
         <h2 class="font-semibold">Order details</h2>
-        <div class="flex justify-between"><span class="text-mute">Type</span><span><?=e($ord['order_type'])?><?php if($ord['table_no']): ?> · <?=e($ord['table_no'])?><?php endif ?></span></div>
-        <div class="flex justify-between"><span class="text-mute">Status</span><span class="rounded-full bg-soft px-2.5 py-0.5 text-xs font-medium"><?=ucfirst(e($ord['status']))?></span></div>
+        <div class="flex justify-between"><span class="text-mute">Type</span><span class="capitalize"><?=e($ord['order_type'])?><?php if($ord['table_no']): ?> · <?=e($ord['table_no'])?><?php endif ?></span></div>
+        <?php if(!empty($ord['delivery_address'])): ?><div class="flex justify-between gap-4"><span class="text-mute shrink-0">Address</span><span class="text-right"><?=e($ord['delivery_address'])?></span></div><?php endif ?>
+        <?php if(!empty($ord['rider_name'])): ?><div class="flex justify-between"><span class="text-mute">Rider</span><span><?=e($ord['rider_name'])?></span></div><?php endif ?>
+        <?php if(!empty($ord['pickup_time'])): ?><div class="flex justify-between"><span class="text-mute">Requested time</span><span><?=e($ord['pickup_time'])?></span></div><?php endif ?>
+        <div class="flex justify-between"><span class="text-mute">Status</span><span class="rounded-full bg-soft px-2.5 py-0.5 text-xs font-medium"><?=ucwords(str_replace('_',' ',e($ord['status'])))?></span></div>
         <div class="flex justify-between"><span class="text-mute">Payment</span><span><?=e($ord['payment_method'])?> · <b><?=ucfirst(e($ord['payment_status']))?></b></span></div>
         <?php if($ord['payment_ref']): ?><div class="flex justify-between"><span class="text-mute">Reference</span><span><?=e($ord['payment_ref'])?></span></div><?php endif ?>
+        <?php if((int)($ord['points_earned']??0)>0): ?><div class="flex justify-between"><span class="text-mute">Points earned</span><span class="text-[#C978A1] font-semibold">+<?=(int)$ord['points_earned']?> pts</span></div><?php endif ?>
         <?php if($ord['server_name']): ?><div class="flex justify-between"><span class="text-mute">Handled by</span><span><?=e($ord['server_name'])?></span></div><?php endif ?>
       </div>
 
@@ -120,10 +129,11 @@ if($viewId>0){
         <input type="hidden" name="act" value="status">
         <h2 class="font-semibold text-sm">Update status</h2>
         <select name="status" class="<?=INP?> text-sm">
-          <?php foreach(['pending','confirmed','preparing','ready','completed','cancelled'] as $st): ?>
-          <option value="<?=$st?>" <?=$ord['status']===$st?'selected':''?>><?=ucfirst($st)?></option>
+          <?php foreach(['pending','confirmed','preparing','ready','out_for_delivery','completed','cancelled'] as $st): ?>
+          <option value="<?=$st?>" <?=$ord['status']===$st?'selected':''?>><?=ucwords(str_replace('_',' ',$st))?></option>
           <?php endforeach ?>
         </select>
+        <input name="rider_name" value="<?=e($ord['rider_name']??'')?>" class="<?=INP?> text-sm" placeholder="Rider name (optional, for delivery)">
         <input name="reject_reason" class="<?=INP?> text-sm" placeholder="Reason (optional, if cancelling)">
         <button class="<?=BTN?> w-full text-sm">Save status</button>
       </form>
@@ -177,9 +187,9 @@ if($q){
   $where[]='(o.order_no LIKE ? OR u.name LIKE ? OR o.guest_name LIKE ? OR o.table_no LIKE ? OR o.payment_ref LIKE ? OR o.notes LIKE ?)';
   for($k=0;$k<6;$k++) $params[]="%$q%";
 }
-if(in_array($status,['pending','confirmed','preparing','ready','completed','cancelled'],true)){ $where[]='o.status=?'; $params[]=$status; }
+if(in_array($status,['pending','confirmed','preparing','ready','out_for_delivery','completed','cancelled'],true)){ $where[]='o.status=?'; $params[]=$status; }
 if(in_array($payment,['unpaid','paid','refunded'],true)){ $where[]='o.payment_status=?'; $params[]=$payment; }
-if(in_array($otype,['dine-in','takeaway'],true)){ $where[]='o.order_type=?'; $params[]=$otype; }
+if(in_array($otype,['dine-in','takeaway','delivery'],true)){ $where[]='o.order_type=?'; $params[]=$otype; }
 if(preg_match('/^\d{4}-\d{2}-\d{2}$/',$from)){ $where[]='o.created_at>=?'; $params[]=$from.' 00:00:00'; } else { $from=''; }
 if(preg_match('/^\d{4}-\d{2}-\d{2}$/',$to)){ $where[]='o.created_at<=?'; $params[]=$to.' 23:59:59'; } else { $to=''; }
 $whereSql=$where ? ' WHERE '.implode(' AND ',$where) : '';
@@ -229,6 +239,7 @@ $statusBadge=fn($st)=>match($st){
   'confirmed'=>'bg-sky-100 text-sky-800',
   'preparing'=>'bg-purple-100 text-purple-800',
   'ready'=>'bg-green-100 text-green-800',
+  'out_for_delivery'=>'bg-indigo-100 text-indigo-800',
   'completed'=>'bg-soft text-ink',
   'cancelled'=>'bg-red-100 text-red-700',
   default=>'bg-soft text-ink'
@@ -254,7 +265,7 @@ head('Orders'); ?>
 <!-- One-Click Status Tabs -->
 <div class="flex gap-1.5 overflow-x-auto pb-2 mb-3 text-xs">
   <a href="orders.php" class="rounded-full px-3.5 py-2 border whitespace-nowrap transition <?=$status===''?'bg-brand border-[#C978A1] font-bold text-ink':'bg-white border-line hover:bg-soft'?>">All (<?=$allOrdersCount?>)</a>
-  <?php foreach(['pending'=>'New','confirmed'=>'Confirmed','preparing'=>'Preparing','ready'=>'Ready','completed'=>'Completed','cancelled'=>'Cancelled'] as $sk=>$sl): ?>
+  <?php foreach(['pending'=>'New','confirmed'=>'Confirmed','preparing'=>'Preparing','ready'=>'Ready','out_for_delivery'=>'Out for Delivery','completed'=>'Completed','cancelled'=>'Cancelled'] as $sk=>$sl): ?>
   <a href="?status=<?=$sk?>" class="rounded-full px-3.5 py-2 border whitespace-nowrap transition <?=$status===$sk?'bg-brand border-[#C978A1] font-bold text-ink':'bg-white border-line hover:bg-soft'?>"><?=$sl?> (<?=(int)($statusCounts[$sk]??0)?>)</a>
   <?php endforeach ?>
 </div>
@@ -274,7 +285,7 @@ head('Orders'); ?>
     <summary class="cursor-pointer font-semibold text-mute hover:text-ink list-none">⚙ More filters (payment, type, date range)</summary>
     <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5 mt-2.5 pt-2.5 border-t border-line/70">
       <label>Payment<select class="<?=INP?> !py-1.5 mt-1 text-xs" name="payment"><option value="">All payments</option><option value="unpaid" <?=$payment==='unpaid'?'selected':''?>>Unpaid</option><option value="paid" <?=$payment==='paid'?'selected':''?>>Paid</option><option value="refunded" <?=$payment==='refunded'?'selected':''?>>Refunded</option></select></label>
-      <label>Type<select class="<?=INP?> !py-1.5 mt-1 text-xs" name="type"><option value="">All types</option><option value="dine-in" <?=$otype==='dine-in'?'selected':''?>>Dine-in</option><option value="takeaway" <?=$otype==='takeaway'?'selected':''?>>Takeaway</option></select></label>
+      <label>Type<select class="<?=INP?> !py-1.5 mt-1 text-xs" name="type"><option value="">All types</option><option value="dine-in" <?=$otype==='dine-in'?'selected':''?>>Dine-in</option><option value="takeaway" <?=$otype==='takeaway'?'selected':''?>>Takeaway</option><option value="delivery" <?=$otype==='delivery'?'selected':''?>>Delivery</option></select></label>
       <label>From<input class="<?=INP?> !py-1.5 mt-1 text-xs" type="date" name="from" value="<?=e($from)?>"></label>
       <label>To<input class="<?=INP?> !py-1.5 mt-1 text-xs" type="date" name="to" value="<?=e($to)?>"></label>
     </div>
@@ -300,7 +311,7 @@ head('Orders'); ?>
           <div class="text-[11px] text-mute"><?=$sum['qty']?> item<?=$sum['qty']===1?'':'s'?></div>
         </td>
         <td class="font-bold"><?=money($o['total'])?></td>
-        <td><span class="rounded-full px-2.5 py-1 text-xs font-semibold <?=$statusBadge($o['status'])?>"><?=ucfirst(e($o['status']))?></span></td>
+        <td><span class="rounded-full px-2.5 py-1 text-xs font-semibold <?=$statusBadge($o['status'])?>"><?=ucwords(str_replace('_',' ',e($o['status'])))?></span></td>
         <td>
           <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold <?=$payBadge($o['payment_status'])?>"><?=ucfirst(e($o['payment_status']))?></span>
           <div class="text-[11px] text-mute mt-0.5"><?=e($o['payment_method'])?></div>
@@ -321,7 +332,7 @@ head('Orders'); ?>
   </table>
 </div>
 <?php if($totalPages>1):
-  $baseQs=http_build_query(array_filter(['q'=>$q,'status'=>$status,'payment'=>$payment]));
+  $baseQs=http_build_query(array_filter(['q'=>$q,'status'=>$status,'payment'=>$payment,'type'=>$otype,'from'=>$from,'to'=>$to]));
   $link=fn($p)=>'?'.($baseQs?$baseQs.'&':'').'page='.$p;
 ?>
 <div class="mt-4 flex items-center justify-between text-sm">

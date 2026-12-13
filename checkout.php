@@ -16,9 +16,17 @@ $promoApplied=$promoResult['promo'] ? $promoResult['promo']['code'] : null;
 
 $maxRedeemable=$u ? min($availablePoints, (int)floor(max(0.0, $sub - $promoDiscount))) : 0;
 $redeemPts=0;
-if($u && ($_SERVER['REQUEST_METHOD']==='POST' ? isset($_POST['redeem_points']) : !empty($_SESSION['redeem_points']))){
-  $reqPts=(int)($_POST['points_to_use'] ?? $_SESSION['redeem_points'] ?? $maxRedeemable);
-  $redeemPts=max(0, min($maxRedeemable, $reqPts));
+if($u){
+  if($_SERVER['REQUEST_METHOD']==='POST'){
+    if(isset($_POST['redeem_points'])){
+      $_SESSION['redeem_points']=max(0, min($maxRedeemable, (int)($_POST['points_to_use'] ?? $maxRedeemable)));
+    } elseif(($_POST['act']??'')!=='apply_promo') {
+      unset($_SESSION['redeem_points']);
+    }
+  }
+  if(!empty($_SESSION['redeem_points'])){
+    $redeemPts=max(0, min($maxRedeemable, (int)$_SESSION['redeem_points']));
+  }
 }
 $discount=round($promoDiscount + $redeemPts, 2);
 
@@ -33,6 +41,7 @@ $pointsToEarn=$u ? (int)floor($total / 20) : 0;
 $methods=array_values(array_filter(array_map('trim',explode(',',setting('payment_methods','Cash,GCash,Card')))));
 if(!$methods) $methods=['Cash'];
 $gcashDetails=setting('gcash_details','');
+$paymongoConfigured=paymongo_is_configured();
 
 $defaultNick=$_POST['nickname'] ?? ($u['name'] ?? '');
 $defaultType=$selectedType;
@@ -87,6 +96,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
           $decStock->execute([$needQty,$needQty,$pid]);
         }
       }
+      $ingredientUsages=deduct_order_ingredients($pdo,$neededByProd,$items);
 
       $orderNick=strtoupper(substr(preg_replace('/[^A-Za-z0-9]/','',$nickname),0,10)) ?: 'GUEST';
       do{
@@ -111,9 +121,16 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         ->execute([$no,$token,$custId,$guestName,$type,$tableNo?:null,$deliveryAddr?:null,$deliveryFee,$pickupTime?:null,$sub,$promoApplied,$discount,$redeemPts,$svc,$tax,$total,$pm,$payRef?:null,substr($notes,0,300)]);
       $oid=(int)$pdo->lastInsertId();
 
-      $ins=$pdo->prepare('INSERT INTO order_items(order_id,product_id,product_name,options_text,price,qty) VALUES(?,?,?,?,?,?)');
-      foreach($items as $p){
-        $ins->execute([$oid,$p['id'],$p['name'],$p['options']?:null,$p['unit_price'],$p['qty']]);
+      $ins=$pdo->prepare('INSERT INTO order_items(order_id,product_id,product_name,options_text,options_json,ingredient_usage_json,price,qty) VALUES(?,?,?,?,?,?,?,?)');
+      foreach($items as $idx=>$p){
+        $optionsJson=$p['options_data']?json_encode($p['options_data'],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES):null;
+        $usageJson=!empty($ingredientUsages[$idx])?json_encode($ingredientUsages[$idx]):null;
+        $ins->execute([$oid,$p['id'],$p['name'],$p['options']?:null,$optionsJson,$usageJson,$p['unit_price'],$p['qty']]);
+      }
+
+      $gatewayCheckout=null;
+      if(paymongo_is_configured()&&paymongo_method_types($pm)){
+        $gatewayCheckout=paymongo_create_checkout($pdo,$oid);
       }
 
       $pdo->commit();
@@ -121,6 +138,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
       $_SESSION['guest_orders'] ??= [];
       $_SESSION['guest_orders'][$no]=$token;
 
+      if($gatewayCheckout){header('Location: '.$gatewayCheckout['url']);exit;}
       if($u){
         flash("Order $no placed! Track it below.");
         go('orders.php');
@@ -128,6 +146,14 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
       $_SESSION['guest_order_no']=$no;
       $_SESSION['guest_order_token']=$token;
       $_SESSION['guest_nickname']=$nickname;
+      $_SESSION['guest_order_summary']=[
+        'type'=>$type,
+        'table'=>$tableNo,
+        'address'=>$deliveryAddr,
+        'pickup'=>$pickupTime,
+        'pay'=>$pm,
+        'total'=>$total,
+      ];
       go('guest-order.php');
     }catch(RuntimeException $rx){
       $pdo->rollBack();
@@ -219,13 +245,14 @@ head('Checkout'); ?>
     </label>
     <label class="block text-sm">Payment method
       <select id="pay-method" name="pay" class="<?=INP?> mt-1">
-        <?php foreach($methods as $m): ?><option value="<?=e($m)?>" <?=$defaultPay===$m?'selected':''?>><?=e($m)?></option><?php endforeach ?>
+        <?php foreach($methods as $m): ?><option value="<?=e($m)?>" data-online="<?=paymongo_method_types($m)?'1':'0'?>" <?=$defaultPay===$m?'selected':''?>><?=e($m)?></option><?php endforeach ?>
       </select>
     </label>
-    <div id="gcash-box" class="hidden rounded-2xl bg-soft p-3 text-xs leading-5 text-ink">
-      <b>E-wallet / Card payment</b>
-      <?php if($gcashDetails): ?><p class="mt-1 text-mute"><?=e($gcashDetails)?></p><?php endif ?>
-      <label class="block mt-2">Reference number <span class="text-mute">(optional)</span>
+    <div id="gcash-box" data-paymongo="<?=$paymongoConfigured?'1':'0'?>" class="hidden rounded-2xl bg-soft p-3 text-xs leading-5 text-ink">
+      <b id="payment-instructions-title">E-wallet / Card payment</b>
+      <p id="paymongo-instructions" class="hidden mt-1 text-mute">You’ll continue to PayMongo’s secure hosted checkout after placing your order.</p>
+      <?php if($gcashDetails): ?><p id="manual-payment-details" class="mt-1 text-mute"><?=e($gcashDetails)?></p><?php endif ?>
+      <label id="payment-reference-label" class="block mt-2">Reference number <span class="text-mute">(optional)</span>
         <input maxlength="80" class="<?=INP?> !py-2 mt-1 text-sm" name="payment_ref" value="<?=e($defaultRef)?>" placeholder="e.g. GCash Ref #123456789">
       </label>
     </div>
@@ -249,8 +276,15 @@ head('Checkout'); ?>
     var grand=baseTot+(isDel?delFee:0);
     if(totEl) totEl.textContent=sym+grand.toFixed(2);
     if(btnEl) btnEl.textContent='Confirm order · '+sym+grand.toFixed(2);
-    var pm=(paySel.value||'').toLowerCase();
-    gcashBox.classList.toggle('hidden', pm==='cash');
+    var selected=paySel.options[paySel.selectedIndex];
+    var online=!!selected&&selected.dataset.online==='1';
+    var hosted=online&&gcashBox.dataset.paymongo==='1';
+    gcashBox.classList.toggle('hidden', !online);
+    document.getElementById('payment-instructions-title').textContent=hosted?'Secure online payment':'E-wallet / Card payment';
+    document.getElementById('paymongo-instructions').classList.toggle('hidden',!hosted);
+    document.getElementById('payment-reference-label').classList.toggle('hidden',hosted);
+    var manualDetails=document.getElementById('manual-payment-details');
+    if(manualDetails) manualDetails.classList.toggle('hidden',hosted);
   }
   typeSel.addEventListener('change',sync);
   paySel.addEventListener('change',sync);

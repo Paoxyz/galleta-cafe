@@ -30,6 +30,7 @@ head('Receipt'); ?>
     <div class="flex justify-between gap-3"><span>Date</span><span><?=date('M j, Y g:i A',strtotime($o['created_at']))?></span></div>
     <div class="flex justify-between gap-3"><span>Type</span><span><?=e($o['order_type'])?><?php if(!empty($o['table_no'])): ?> · <?=e($o['table_no'])?><?php endif ?></span></div>
     <?php if(!empty($o['delivery_address'])): ?><div class="flex justify-between gap-3"><span>Address</span><span class="text-right"><?=e($o['delivery_address'])?></span></div><?php endif ?>
+    <?php if(!empty($o['rider_name'])): ?><div class="flex justify-between gap-3"><span>Rider</span><span><?=e($o['rider_name'])?></span></div><?php endif ?>
     <?php if(!empty($o['pickup_time'])): ?><div class="flex justify-between gap-3"><span>Pickup</span><span><?=e($o['pickup_time'])?></span></div><?php endif ?>
   </div>
   <div class="border-b border-dashed border-line py-4">
@@ -42,7 +43,7 @@ head('Receipt'); ?>
   </div>
   <div class="space-y-1 py-4 text-sm">
     <div class="flex justify-between"><span>Subtotal</span><span><?=money($o['subtotal'])?></span></div>
-    <?php if((float)$o['discount']>0): ?><div class="flex justify-between"><span>Discount<?=!empty($o['promo_code'])?' ('.e($o['promo_code']).')':''?></span><span>−<?=money($o['discount'])?></span></div><?php endif ?>
+    <?php if((float)$o['discount']>0): ?><div class="flex justify-between"><span>Discount<?=!empty($o['promo_code'])?' ('.e($o['promo_code']).')':''?><?=!empty($o['points_redeemed'])?' · '.(int)$o['points_redeemed'].' pts':''?></span><span>−<?=money($o['discount'])?></span></div><?php endif ?>
     <div class="flex justify-between"><span>Service charge</span><span><?=money($o['service_charge'])?></span></div>
     <div class="flex justify-between"><span>Tax</span><span><?=money($o['tax'])?></span></div>
     <?php if((float)($o['delivery_fee']??0)>0): ?><div class="flex justify-between"><span>Delivery fee</span><span><?=money($o['delivery_fee'])?></span></div><?php endif ?>

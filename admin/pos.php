@@ -3,7 +3,12 @@ $methods=array_values(array_filter(array_map('trim',explode(',',setting('payment
 if(!$methods) $methods=['Cash'];
 $svcRate=(float)setting('service_rate',0);
 $taxRate=(float)setting('tax_rate',0);
+$baseDeliveryFee=max(0.0,(float)setting('delivery_fee',50));
 $optCatalog=drink_option_catalog();
+$defaultOptionTemp=array_key_first($optCatalog['temp']);
+$defaultOptionSize=array_key_first($optCatalog['size']);
+$defaultOptionSugar=array_key_first($optCatalog['sugar']);
+$cafeTables=cafe_tables();
 
 if($_SERVER['REQUEST_METHOD']==='POST'){
   check_csrf();
@@ -13,8 +18,14 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     go('admin/pos.php');
   }
   $nickname=substr(trim((string)($_POST['nickname']??'Walk-in')) ?: 'Walk-in', 0, 80);
-  $type=in_array($_POST['type']??'',['dine-in','takeaway'],true)?$_POST['type']:'dine-in';
+  $type=in_array($_POST['type']??'',['dine-in','takeaway','delivery'],true)?$_POST['type']:'dine-in';
   $tableNo=$type==='dine-in' ? substr(trim((string)($_POST['table_no']??'')),0,20) : '';
+  $deliveryAddr=$type==='delivery' ? substr(trim((string)($_POST['delivery_address']??'')),0,255) : '';
+  if($type==='delivery' && !$deliveryAddr){
+    flash('Please enter a delivery address for delivery orders.','err');
+    go('admin/pos.php');
+  }
+  $deliveryFee=$type==='delivery' ? $baseDeliveryFee : 0.0;
   $pm=in_array($_POST['pay']??'',$methods,true)?$_POST['pay']:$methods[0];
   $payRef=substr(trim((string)($_POST['payment_ref']??'')),0,80);
   $promoCode=strtoupper(trim((string)($_POST['promo_code']??'')));
@@ -33,7 +44,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     if(!empty($r['opts']) && is_array($r['opts'])){
       $opt=parse_drink_options($r['opts']);
     }
-    $parsedLines[]=['id'=>$pid,'qty'=>$qty,'options'=>$opt['text'],'extra'=>$opt['extra']];
+    $parsedLines[]=['id'=>$pid,'qty'=>$qty,'options'=>$opt['text'],'extra'=>$opt['extra'],'options_data'=>$opt['data']];
     $qtyById[$pid]=($qtyById[$pid]??0)+$qty;
   }
   if(!$parsedLines){
@@ -55,7 +66,6 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
       if($p['stock_qty']!==null) $dec->execute([$needQty,$needQty,$pid]);
       $prodMap[$pid]=$p;
     }
-
     $lines=[]; $sub=0.0;
     foreach($parsedLines as $pl){
       $p=$prodMap[$pl['id']];
@@ -63,8 +73,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
       $optText=!empty($p['has_options']) ? $pl['options'] : '';
       $unitPrice=round((float)$p['price']+$extra,2);
       $sub+=round($unitPrice*$pl['qty'],2);
-      $lines[]=['id'=>$pl['id'],'name'=>$p['name'],'options'=>$optText,'price'=>$unitPrice,'qty'=>$pl['qty']];
+      $lines[]=['id'=>$pl['id'],'name'=>$p['name'],'options'=>$optText,'options_data'=>$pl['options_data'],'price'=>$unitPrice,'qty'=>$pl['qty']];
     }
+    $ingredientUsages=deduct_order_ingredients($d,$qtyById,$lines);
     $sub=round($sub,2);
     $promoRes=find_valid_promo($promoCode,$sub);
     if($promoCode!=='' && $promoRes['error']) throw new RuntimeException($promoRes['error']);
@@ -74,7 +85,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $afterDisc=max(0.0,round($sub-$discount,2));
     $svc=round($afterDisc*$svcRate/100,2);
     $tax=round(($afterDisc+$svc)*$taxRate/100,2);
-    $total=round($afterDisc+$svc+$tax,2);
+    $total=round($afterDisc+$svc+$tax+$deliveryFee,2);
 
     $prefix=strtoupper(substr(preg_replace('/[^A-Za-z0-9]/','',$nickname),0,8)) ?: 'POS';
     do{
@@ -84,12 +95,16 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $token=bin2hex(random_bytes(16));
     $changeDue=($cashTendered!==null && $cashTendered>=$total) ? round($cashTendered-$total,2) : null;
 
-    $d->prepare("INSERT INTO orders(order_no,lookup_token,customer_id,guest_name,server_id,order_type,table_no,subtotal,promo_code,discount,service_charge,tax,total,payment_method,payment_ref,cash_tendered,change_due,payment_status,status,notes) VALUES(?,?,NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'unpaid','confirmed',?)")
-      ->execute([$no,$token,$nickname,user()['id'],$type,$tableNo?:null,$sub,$promoApplied,$discount,$svc,$tax,$total,$pm,$payRef?:null,$cashTendered,$changeDue,$notes]);
+    $d->prepare("INSERT INTO orders(order_no,lookup_token,customer_id,guest_name,server_id,order_type,table_no,delivery_address,delivery_fee,subtotal,promo_code,discount,service_charge,tax,total,payment_method,payment_ref,cash_tendered,change_due,payment_status,status,notes) VALUES(?,?,NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'unpaid','confirmed',?)")
+      ->execute([$no,$token,$nickname,user()['id'],$type,$tableNo?:null,$deliveryAddr?:null,$deliveryFee,$sub,$promoApplied,$discount,$svc,$tax,$total,$pm,$payRef?:null,$cashTendered,$changeDue,$notes]);
     $oid=(int)$d->lastInsertId();
 
-    $ins=$d->prepare('INSERT INTO order_items(order_id,product_id,product_name,options_text,price,qty) VALUES(?,?,?,?,?,?)');
-    foreach($lines as $l) $ins->execute([$oid,$l['id'],$l['name'],$l['options']?:null,$l['price'],$l['qty']]);
+    $ins=$d->prepare('INSERT INTO order_items(order_id,product_id,product_name,options_text,options_json,ingredient_usage_json,price,qty) VALUES(?,?,?,?,?,?,?,?)');
+    foreach($lines as $idx=>$l){
+      $optionsJson=$l['options_data']?json_encode($l['options_data'],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES):null;
+      $usageJson=!empty($ingredientUsages[$idx])?json_encode($ingredientUsages[$idx]):null;
+      $ins->execute([$oid,$l['id'],$l['name'],$l['options']?:null,$optionsJson,$usageJson,$l['price'],$l['qty']]);
+    }
 
     if($markPaid) record_order_paid($d,$oid,$payRef?:null);
 
@@ -185,16 +200,20 @@ head('Take Order (POS)'); ?>
         <span class="text-xs font-bold uppercase tracking-wider text-mute">1. Order Details</span>
         <button type="button" id="pos-clear" class="text-xs font-semibold text-red-700 hover:underline">Clear all</button>
       </div>
-      <div class="grid grid-cols-2 gap-2">
-        <button type="button" data-type-btn="dine-in" class="pos-pill is-on rounded-2xl border border-line py-2.5 text-sm">🪑 Dine-in</button>
-        <button type="button" data-type-btn="takeaway" class="pos-pill rounded-2xl border border-line bg-white py-2.5 text-sm hover:bg-soft">🛍 Takeaway</button>
+      <div class="grid grid-cols-3 gap-1.5">
+        <button type="button" data-type-btn="dine-in" class="pos-pill is-on rounded-2xl border border-line py-2 text-xs">🪑 Dine-in</button>
+        <button type="button" data-type-btn="takeaway" class="pos-pill rounded-2xl border border-line bg-white py-2 text-xs hover:bg-soft">🛍 Takeaway</button>
+        <button type="button" data-type-btn="delivery" class="pos-pill rounded-2xl border border-line bg-white py-2 text-xs hover:bg-soft">🛵 Delivery</button>
       </div>
       <div class="grid grid-cols-2 gap-2">
         <input name="nickname" value="Walk-in" placeholder="Customer name" class="<?=INP?> !py-2 text-sm" required>
         <div id="pos-table-wrap">
           <input id="pos-table-input" name="table_no" value="<?=e($prefillTable)?>" list="pos-table-list" placeholder="Table # (e.g. Table 2)" class="<?=INP?> !py-2 text-sm">
-          <datalist id="pos-table-list"><?php for($t=1;$t<=12;$t++): ?><option value="Table <?=$t?>"><?php endfor ?></datalist>
+          <datalist id="pos-table-list"><?php foreach($cafeTables as $tn): ?><option value="<?=e($tn)?>"><?php endforeach ?></datalist>
         </div>
+      </div>
+      <div id="pos-addr-wrap" class="hidden">
+        <input id="pos-addr-input" name="delivery_address" maxlength="255" placeholder="Delivery address (House #, Street, Barangay)" class="<?=INP?> !py-2 text-xs">
       </div>
     </div>
 
@@ -276,6 +295,7 @@ head('Take Order (POS)'); ?>
       <div id="pos-disc-row" class="hidden flex justify-between text-xs text-green-700 font-medium"><span>Promo discount</span><span id="pos-disc">−<?=money(0)?></span></div>
       <?php if($svcRate>0): ?><div class="flex justify-between text-xs text-mute"><span>Service (<?=$svcRate?>%)</span><span id="pos-svc"><?=money(0)?></span></div><?php endif ?>
       <?php if($taxRate>0): ?><div class="flex justify-between text-xs text-mute"><span>Tax (<?=$taxRate?>%)</span><span id="pos-tax"><?=money(0)?></span></div><?php endif ?>
+      <div id="pos-del-row" class="hidden flex justify-between text-xs text-mute"><span>Delivery fee</span><span><?=money($baseDeliveryFee)?></span></div>
       <div class="flex justify-between items-baseline font-bold text-lg pt-1.5">
         <span>Total</span>
         <span id="pos-total" class="text-2xl text-[#C978A1]"><?=money(0)?></span>
@@ -300,16 +320,16 @@ head('Take Order (POS)'); ?>
     <div class="space-y-3 text-sm">
       <div class="grid grid-cols-2 gap-2">
         <?php foreach($optCatalog['temp'] as $l=>$ex): ?>
-        <label class="opt-chip flex items-center gap-2 rounded-2xl border border-line px-3 py-2 cursor-pointer"><input type="radio" name="pm_temp" value="<?=e($l)?>" <?=$l==='Iced'?'checked':''?>> <?=e($l)?></label>
+        <label class="opt-chip flex items-center gap-2 rounded-2xl border border-line px-3 py-2 cursor-pointer"><input type="radio" name="pm_temp" value="<?=e($l)?>" <?=$l===$defaultOptionTemp?'checked':''?>> <?=e($l)?></label>
         <?php endforeach ?>
       </div>
       <div class="grid grid-cols-2 gap-2">
         <?php foreach($optCatalog['size'] as $l=>$ex): ?>
-        <label class="opt-chip flex items-center justify-between rounded-2xl border border-line px-3 py-2 cursor-pointer"><span><input type="radio" name="pm_size" value="<?=e($l)?>" data-ex="<?=$ex?>" <?=$l==='Regular'?'checked':''?>> <?=e($l)?></span><?php if($ex>0): ?><span class="text-xs text-mute">+<?=money($ex)?></span><?php endif ?></label>
+        <label class="opt-chip flex items-center justify-between rounded-2xl border border-line px-3 py-2 cursor-pointer"><span><input type="radio" name="pm_size" value="<?=e($l)?>" data-ex="<?=$ex?>" <?=$l===$defaultOptionSize?'checked':''?>> <?=e($l)?></span><?php if($ex>0): ?><span class="text-xs text-mute">+<?=money($ex)?></span><?php endif ?></label>
         <?php endforeach ?>
       </div>
       <select id="pm-sugar" class="<?=INP?> !py-2 text-sm">
-        <?php foreach($optCatalog['sugar'] as $l=>$ex): ?><option value="<?=e($l)?>"><?=e($l)?> sugar</option><?php endforeach ?>
+        <?php foreach($optCatalog['sugar'] as $l=>$ex): ?><option value="<?=e($l)?>" <?=$l===$defaultOptionSugar?'selected':''?>><?=e($l)?> sugar</option><?php endforeach ?>
       </select>
       <div class="space-y-1.5">
         <?php foreach($optCatalog['addons'] as $l=>$ex): ?>
@@ -326,6 +346,7 @@ head('Take Order (POS)'); ?>
   var sym=<?=json_encode(currency_symbol())?>;
   var svcRate=<?=json_encode($svcRate)?>;
   var taxRate=<?=json_encode($taxRate)?>;
+  var baseDeliveryFee=<?=json_encode($baseDeliveryFee)?>;
   var lines=[]; // [{key, id, name, basePrice, extra, optionsText, opts, qty, max}]
   var grandTotal=0;
 
@@ -418,7 +439,9 @@ head('Take Order (POS)'); ?>
     var after=Math.max(0, sub-disc);
     var svc=Math.round(after*svcRate)/100;
     var tax=Math.round((after+svc)*taxRate)/100;
-    grandTotal=after+svc+tax;
+    var typeValEl=document.getElementById('pos-type-val');
+    var delFee=(typeValEl && typeValEl.value==='delivery') ? baseDeliveryFee : 0;
+    grandTotal=after+svc+tax+delFee;
 
     document.getElementById('pos-sub').textContent=fmt(sub);
     var discRow=document.getElementById('pos-disc-row');
@@ -426,6 +449,7 @@ head('Take Order (POS)'); ?>
     document.getElementById('pos-disc').textContent='−'+fmt(disc);
     var svcEl=document.getElementById('pos-svc'); if(svcEl) svcEl.textContent=fmt(svc);
     var taxEl=document.getElementById('pos-tax'); if(taxEl) taxEl.textContent=fmt(tax);
+    var delRow=document.getElementById('pos-del-row'); if(delRow) delRow.classList.toggle('hidden', delFee<=0);
     document.getElementById('pos-total').textContent=fmt(grandTotal);
     if(lines.length) submitBtn.textContent='Place Order · '+fmt(grandTotal);
     updateChange();
@@ -454,9 +478,9 @@ head('Take Order (POS)'); ?>
         activeCard=card;
         document.getElementById('pm-name').textContent=card.dataset.name;
         modal.querySelectorAll('input[name="pm_addons"]').forEach(function(c){ c.checked=false; });
-        var dt=modal.querySelector('input[name="pm_temp"][value="Iced"]'); if(dt) dt.checked=true;
-        var ds=modal.querySelector('input[name="pm_size"][value="Regular"]'); if(ds) ds.checked=true;
-        document.getElementById('pm-sugar').value='100%';
+        var dt=modal.querySelector('input[name="pm_temp"]'); if(dt) dt.checked=true;
+        var ds=modal.querySelector('input[name="pm_size"]'); if(ds) ds.checked=true;
+        document.getElementById('pm-sugar').selectedIndex=0;
         updateModalPrice();
         modal.classList.remove('hidden'); modal.classList.add('flex');
         return;
@@ -492,12 +516,17 @@ head('Take Order (POS)'); ?>
 
   // Order Type Pill Toggles
   var typeVal=document.getElementById('pos-type-val'), tableWrap=document.getElementById('pos-table-wrap');
+  var addrWrap=document.getElementById('pos-addr-wrap'), addrInput=document.getElementById('pos-addr-input');
   document.querySelectorAll('[data-type-btn]').forEach(function(b){
     b.addEventListener('click',function(){
       typeVal.value=b.dataset.typeBtn;
       document.querySelectorAll('[data-type-btn]').forEach(function(x){ x.classList.remove('is-on'); x.classList.add('bg-white'); });
       b.classList.add('is-on'); b.classList.remove('bg-white');
       tableWrap.classList.toggle('hidden', typeVal.value!=='dine-in');
+      var isDel=typeVal.value==='delivery';
+      if(addrWrap) addrWrap.classList.toggle('hidden', !isDel);
+      if(addrInput) addrInput.required=isDel;
+      render();
     });
   });
 

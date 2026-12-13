@@ -57,8 +57,7 @@ foreach($active as $o){
   $itemsByOrder[$o['id']]=$itStmt->fetchAll();
 }
 
-$tableNames=[];
-for($i=1;$i<=12;$i++) $tableNames[]='Table '.$i;
+$tableNames=cafe_tables();
 $byTable=[];
 $unassigned=[];
 foreach($active as $o){

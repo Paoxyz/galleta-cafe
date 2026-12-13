@@ -12,6 +12,7 @@ $sales=$d->query("SELECT DATE(created_at) d,SUM(total) t FROM orders WHERE statu
 $byMethod=$d->query("SELECT COALESCE(NULLIF(payment_method,''),'Other') m, COUNT(*) c, COALESCE(SUM(total),0) t FROM orders WHERE status<>'cancelled' AND payment_status='paid' AND created_at>=CURDATE()-INTERVAL 29 DAY GROUP BY m ORDER BY t DESC")->fetchAll();
 $best=$d->query("SELECT product_name n,SUM(qty) q FROM order_items i JOIN orders o ON o.id=i.order_id WHERE o.status<>'cancelled' AND o.payment_status='paid' GROUP BY product_name ORDER BY q DESC LIMIT 5")->fetchAll();
 $lowStock=$d->query("SELECT id,name,stock_qty,low_stock_threshold FROM products WHERE stock_qty IS NOT NULL AND stock_qty<=low_stock_threshold ORDER BY stock_qty ASC,name ASC LIMIT 8")->fetchAll();
+$lowIngredients=$d->query("SELECT id,name,unit,stock_qty FROM ingredients WHERE stock_qty<=low_stock_threshold ORDER BY stock_qty ASC,name ASC LIMIT 8")->fetchAll();
 $rec=$d->query('SELECT o.*,u.name cust FROM orders o LEFT JOIN users u ON u.id=o.customer_id ORDER BY o.id DESC LIMIT 8')->fetchAll();
 
 head('Admin'); ?>
@@ -38,16 +39,24 @@ head('Admin'); ?>
   <?php endforeach ?>
 </div>
 
-<?php if($lowStock): ?>
-<div data-reveal class="mb-5 rounded-3xl border border-amber-200 bg-amber-50 p-4">
-  <div class="flex items-center justify-between gap-2 mb-2">
+<?php if($lowStock || $lowIngredients): ?>
+<div data-reveal class="mb-5 rounded-3xl border border-amber-200 bg-amber-50 p-4 space-y-2.5">
+  <div class="flex items-center justify-between gap-2">
     <h2 class="text-sm font-semibold text-amber-900">⚠️ Low stock alerts</h2>
-    <a href="products.php" class="text-xs font-semibold text-amber-900 underline">Restock now →</a>
+    <div class="flex gap-3 text-xs font-semibold text-amber-900">
+      <?php if($lowStock): ?><a href="products.php" class="underline">Restock products →</a><?php endif ?>
+      <?php if($lowIngredients): ?><a href="ingredients.php" class="underline">Restock ingredients →</a><?php endif ?>
+    </div>
   </div>
   <div class="flex flex-wrap gap-2">
     <?php foreach($lowStock as $ls): ?>
     <a href="products.php?edit=<?=$ls['id']?>" class="rounded-full bg-white border border-amber-200 px-3 py-1 text-xs text-amber-900 hover:bg-amber-100 transition">
       <?=e($ls['name'])?> · <b><?=(int)$ls['stock_qty']?></b> left
+    </a>
+    <?php endforeach ?>
+    <?php foreach($lowIngredients as $li): ?>
+    <a href="ingredients.php" class="rounded-full bg-white border border-amber-200 px-3 py-1 text-xs text-amber-900 hover:bg-amber-100 transition">
+      🧂 <?=e($li['name'])?> · <b><?=rtrim(rtrim((string)$li['stock_qty'],'0'),'.')?> <?=e($li['unit'])?></b>
     </a>
     <?php endforeach ?>
   </div>
@@ -109,7 +118,7 @@ head('Admin'); ?>
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>
+<script src="<?=BASE?>/assets/vendor/chart.umd.min.js"></script>
 <script>
 if(window.Chart){
   new Chart(document.getElementById('c'),{

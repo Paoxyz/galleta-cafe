@@ -2,7 +2,8 @@
 $no=$_SESSION['guest_order_no']??'';
 $token=$_SESSION['guest_order_token']??($_SESSION['guest_orders'][$no]??'');
 $nickname=$_SESSION['guest_nickname']??'';
-unset($_SESSION['guest_order_no'],$_SESSION['guest_order_token'],$_SESSION['guest_nickname']);
+$summary=$_SESSION['guest_order_summary']??null;
+unset($_SESSION['guest_order_no'],$_SESSION['guest_order_token'],$_SESSION['guest_nickname'],$_SESSION['guest_order_summary']);
 if(!$no) go('menu.php');
 $q='order='.rawurlencode($no).($token ? '&token='.rawurlencode($token) : '');
 head('Order Confirmed'); ?>
@@ -17,6 +18,14 @@ head('Order Confirmed'); ?>
       <p class="text-xs uppercase tracking-widest text-mute">Order Number</p>
       <p class="text-2xl font-bold tracking-wide text-[#C978A1] mt-0.5"><?=e($no)?></p>
     </div>
+    <?php if(is_array($summary)): ?>
+    <div class="mt-4 mx-auto max-w-sm rounded-2xl bg-light border border-line/80 p-3 text-xs text-mute space-y-1">
+      <div class="flex justify-between"><span>Order type</span><b class="text-ink capitalize"><?=e($summary['type']??'')?><?=!empty($summary['table'])?' · '.e($summary['table']):''?></b></div>
+      <?php if(!empty($summary['address'])): ?><div class="flex justify-between gap-3"><span>Delivery to</span><b class="text-ink text-right"><?=e($summary['address'])?></b></div><?php endif ?>
+      <?php if(!empty($summary['pickup'])): ?><div class="flex justify-between"><span>Requested time</span><b class="text-ink"><?=e($summary['pickup'])?></b></div><?php endif ?>
+      <div class="flex justify-between"><span>Payment</span><b class="text-ink"><?=e($summary['pay']??'')?> · <?=money($summary['total']??0)?></b></div>
+    </div>
+    <?php endif ?>
     <div class="flex flex-wrap justify-center gap-3 mt-7">
       <a href="<?=BASE?>/orders.php?<?=$q?>" class="<?=BTN?>">Track my order</a>
       <a href="<?=BASE?>/ticket.php?<?=$q?>" class="nav-action px-5 py-2.5 rounded-full border border-line bg-white font-medium hover:bg-soft">Download ticket</a>

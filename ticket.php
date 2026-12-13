@@ -29,8 +29,11 @@ echo $cafeName."\n";
 echo "ORDER TICKET\n\n";
 echo "Order ID: ".$o['order_no']."\n";
 echo "Nickname: ".$nickname."\n";
-echo "Status: ".ucfirst($o['status'])."\n";
+echo "Status: ".ucwords(str_replace('_',' ',$o['status']))."\n";
 echo "Order type: ".$o['order_type'].(!empty($o['table_no']) ? ' ('.$o['table_no'].')' : '')."\n";
+if(!empty($o['delivery_address'])) echo "Delivery address: ".$o['delivery_address']."\n";
+if(!empty($o['rider_name'])) echo "Rider: ".$o['rider_name']."\n";
+if(!empty($o['pickup_time'])) echo "Requested time: ".$o['pickup_time']."\n";
 echo "Payment: ".$o['payment_method']." (".$o['payment_status'].")".(!empty($o['payment_ref']) ? ' · Ref: '.$o['payment_ref'] : '')."\n";
 echo "Date: ".date('M j, Y g:i A',strtotime($o['created_at']))."\n\n";
 echo "ITEMS\n";
@@ -39,9 +42,10 @@ foreach($items as $x){
   if(!empty($x['options_text'])) echo "   (".$x['options_text'].")\n";
 }
 echo "\nSubtotal: ".money($o['subtotal'])."\n";
-if((float)$o['discount']>0) echo "Discount (".($o['promo_code']?:'Promo')."): -".money($o['discount'])."\n";
+if((float)$o['discount']>0) echo "Discount (".($o['promo_code']?:'Promo').(!empty($o['points_redeemed'])?' + '.$o['points_redeemed'].' pts':'')."): -".money($o['discount'])."\n";
 if((float)$o['service_charge']>0) echo "Service charge: ".money($o['service_charge'])."\n";
 if((float)$o['tax']>0) echo "Tax: ".money($o['tax'])."\n";
+if((float)($o['delivery_fee']??0)>0) echo "Delivery fee: ".money($o['delivery_fee'])."\n";
 echo "TOTAL: ".money($o['total'])."\n";
 $cleanNotes=order_clean_notes($o);
 if($cleanNotes!=='') echo "\nNotes: ".$cleanNotes."\n";

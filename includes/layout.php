@@ -61,6 +61,7 @@ function head($title,$minimal=false){
     $links[]=['admin/dashboard.php','Dashboard'];
     $links[]=['admin/orders.php','Orders'];
     $links[]=['admin/products.php','Products'];
+    $links[]=['admin/ingredients.php','Ingredients'];
     $links[]=['admin/categories.php','Categories'];
     $links[]=['admin/promos.php','Promos'];
     $links[]=['admin/tables.php','Table QRs'];
@@ -76,10 +77,7 @@ function head($title,$minimal=false){
   $scriptPath=ltrim(str_replace($b,'',(string)($_SERVER['SCRIPT_NAME']??'')),'/');
 ?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?=e($title)?> · <?=e($cafeName)?></title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<script src="https://cdn.tailwindcss.com"></script>
+<script src="<?=$b?>/assets/vendor/tailwindcss.js"></script>
 <script>if(window.tailwind){tailwind.config={theme:{extend:{colors:{brand:'#EFA1C4',soft:'#FCEAF2',light:'#FFF8FB',ink:'#352B32',mute:'#82747D',line:'#F2D5E3'}}}};}</script>
 <link rel="stylesheet" href="<?=$b?>/assets/css/cafe-ui.css?v=3">
 </head>

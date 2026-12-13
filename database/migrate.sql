@@ -37,7 +37,9 @@ ALTER TABLE orders
 UPDATE orders SET lookup_token = LOWER(HEX(RANDOM_BYTES(16))) WHERE lookup_token IS NULL;
 
 ALTER TABLE order_items
-  ADD COLUMN IF NOT EXISTS options_text VARCHAR(255) NULL AFTER product_name;
+  ADD COLUMN IF NOT EXISTS options_text VARCHAR(255) NULL AFTER product_name,
+  ADD COLUMN IF NOT EXISTS options_json TEXT NULL AFTER options_text,
+  ADD COLUMN IF NOT EXISTS ingredient_usage_json TEXT NULL AFTER options_json;
 
 ALTER TABLE payments
   ADD COLUMN IF NOT EXISTS reference_no VARCHAR(80) NULL AFTER method;
@@ -142,3 +144,88 @@ CREATE TABLE IF NOT EXISTS shifts(
 ) ENGINE=InnoDB;
 
 INSERT IGNORE INTO cafe_settings(k,v) VALUES ('delivery_fee','50');
+
+
+-- Out for delivery, rider, PayMongo session, dynamic tables/options, and recipe ingredients
+ALTER TABLE orders
+  MODIFY COLUMN status ENUM('pending','confirmed','preparing','ready','out_for_delivery','completed','cancelled') DEFAULT 'pending',
+  ADD COLUMN IF NOT EXISTS rider_name VARCHAR(80) NULL AFTER status,
+  ADD COLUMN IF NOT EXISTS gateway_session_id VARCHAR(120) NULL AFTER payment_ref;
+
+CREATE TABLE IF NOT EXISTS ingredients(
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL UNIQUE,
+  unit VARCHAR(20) NOT NULL DEFAULT 'g',
+  stock_qty DECIMAL(10,2) NOT NULL DEFAULT 0,
+  low_stock_threshold DECIMAL(10,2) NOT NULL DEFAULT 100,
+  cost_per_unit DECIMAL(10,4) NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS product_recipes(
+  product_id INT NOT NULL,
+  ingredient_id INT NOT NULL,
+  qty_needed DECIMAL(10,2) NOT NULL,
+  PRIMARY KEY(product_id, ingredient_id),
+  FOREIGN KEY(product_id) REFERENCES products(id) ON DELETE CASCADE,
+  FOREIGN KEY(ingredient_id) REFERENCES ingredients(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS product_recipe_option_usage(
+  product_id INT NOT NULL,
+  option_type ENUM('size','addons') NOT NULL,
+  option_name VARCHAR(80) NOT NULL,
+  ingredient_id INT NOT NULL,
+  qty_delta DECIMAL(10,2) NOT NULL,
+  PRIMARY KEY(product_id,option_type,option_name,ingredient_id),
+  FOREIGN KEY(product_id) REFERENCES products(id) ON DELETE CASCADE,
+  FOREIGN KEY(ingredient_id) REFERENCES ingredients(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+INSERT IGNORE INTO cafe_settings(k,v) VALUES
+('table_count','12'),
+('store_hours','Mon–Sun · 8:00 AM–9:00 PM'),
+('store_address','Galleta Café, Philippines'),
+('contact_email','hello@galleta.cafe');
+
+INSERT IGNORE INTO ingredients(name,unit,stock_qty,low_stock_threshold,cost_per_unit) VALUES
+('Espresso Beans','g',2500,500,0.95),
+('Fresh Milk','ml',10000,2000,0.09),
+('Matcha Powder','g',600,150,2.50),
+('Iced Cups (16oz)','pcs',300,50,4.50);
+
+INSERT IGNORE INTO ingredients(name,unit,stock_qty,low_stock_threshold,cost_per_unit) VALUES
+('Large Cups (20oz)','pcs',200,40,5.50),
+('Oat Milk','ml',3000,500,0.16);
+
+INSERT IGNORE INTO product_recipes(product_id,ingredient_id,qty_needed) VALUES
+(1,1,18),(1,2,180),(1,4,1),
+(2,1,18),(2,2,180),(2,4,1),
+(3,1,18),(3,4,1),
+(4,1,18),(4,2,200),(4,4,1),
+(5,1,18),(5,2,180),(5,4,1),
+(7,3,8),(7,2,200),(7,4,1);
+
+INSERT IGNORE INTO product_recipe_option_usage(product_id,option_type,option_name,ingredient_id,qty_delta)
+SELECT p.id,'size','Large',i.id,6 FROM products p JOIN ingredients i ON i.name='Espresso Beans'
+WHERE p.name IN('Spanish Latte','Caramel Macchiato','Iced Americano','Cafe Latte','Vanilla Latte','Cappuccino');
+INSERT IGNORE INTO product_recipe_option_usage(product_id,option_type,option_name,ingredient_id,qty_delta)
+SELECT p.id,'size','Large',i.id,60 FROM products p JOIN ingredients i ON i.name='Fresh Milk'
+WHERE p.name IN('Spanish Latte','Caramel Macchiato','Cafe Latte','Vanilla Latte','Cappuccino','Matcha Latte');
+INSERT IGNORE INTO product_recipe_option_usage(product_id,option_type,option_name,ingredient_id,qty_delta)
+SELECT p.id,'size','Large',i.id,-1 FROM products p JOIN ingredients i ON i.name='Iced Cups (16oz)'
+WHERE p.name IN('Spanish Latte','Caramel Macchiato','Iced Americano','Cafe Latte','Vanilla Latte','Cappuccino','Matcha Latte');
+INSERT IGNORE INTO product_recipe_option_usage(product_id,option_type,option_name,ingredient_id,qty_delta)
+SELECT p.id,'size','Large',i.id,1 FROM products p JOIN ingredients i ON i.name='Large Cups (20oz)'
+WHERE p.name IN('Spanish Latte','Caramel Macchiato','Iced Americano','Cafe Latte','Vanilla Latte','Cappuccino','Matcha Latte');
+INSERT IGNORE INTO product_recipe_option_usage(product_id,option_type,option_name,ingredient_id,qty_delta)
+SELECT p.id,'addons','Oat Milk',i.id,-CASE WHEN p.name IN('Cafe Latte','Cappuccino','Matcha Latte') THEN 200 ELSE 180 END
+FROM products p JOIN ingredients i ON i.name='Fresh Milk'
+WHERE p.name IN('Spanish Latte','Caramel Macchiato','Cafe Latte','Vanilla Latte','Cappuccino','Matcha Latte');
+INSERT IGNORE INTO product_recipe_option_usage(product_id,option_type,option_name,ingredient_id,qty_delta)
+SELECT p.id,'addons','Oat Milk',i.id,CASE WHEN p.name IN('Cafe Latte','Cappuccino','Matcha Latte') THEN 200 ELSE 180 END
+FROM products p JOIN ingredients i ON i.name='Oat Milk'
+WHERE p.name IN('Spanish Latte','Caramel Macchiato','Cafe Latte','Vanilla Latte','Cappuccino','Matcha Latte');
+INSERT IGNORE INTO product_recipe_option_usage(product_id,option_type,option_name,ingredient_id,qty_delta)
+SELECT p.id,'addons','Extra Espresso Shot',i.id,9 FROM products p JOIN ingredients i ON i.name='Espresso Beans'
+WHERE p.name IN('Spanish Latte','Caramel Macchiato','Iced Americano','Cafe Latte','Vanilla Latte','Cappuccino');
