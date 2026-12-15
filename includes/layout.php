@@ -53,6 +53,7 @@ function head($title,$minimal=false){
     $links[]=['server/stock.php','Quick Stock'];
     $links[]=['server/pickup.php','Now Serving'];
     $links[]=['server/shift.php','My Shift'];
+    $links[]=['server/logs.php','Logs'];
   }
   if($u&&$u['role']==='admin'){
     $links[]=['server/board.php','Order Board'];

@@ -175,6 +175,7 @@ head('Order Board'); ?>
     <a href="tables.php" class="nav-action rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium hover:bg-soft">🪑 Tables</a>
     <a href="stock.php" class="nav-action rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium hover:bg-soft">📦 Quick Stock</a>
     <a href="pickup.php" target="_blank" class="nav-action rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium hover:bg-soft">📺 Now Serving</a>
+    <a href="logs.php" class="nav-action rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium hover:bg-soft">📜 Logs</a>
     <button type="button" id="sound-toggle" class="nav-action rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium hover:bg-soft">🔔 Sound: On</button>
     <button type="button" onclick="window.location.reload()" class="nav-action rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium hover:bg-soft">↻ Refresh</button>
   </div>
