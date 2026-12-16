@@ -1,4 +1,8 @@
 <?php require 'includes/layout.php';
+if (time() - (int)($_SESSION['last_expiry_run'] ?? 0) >= 60) {
+  $_SESSION['last_expiry_run'] = time();
+  expire_abandoned_online_orders(db(), 30);
+}
 $loaded=cart_load_items(true);
 $items=$loaded['items'];
 if(!$items){
@@ -72,6 +76,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 
   if(!$nickname){
     flash('Please enter a nickname so our team knows who to serve.','err');
+  } elseif(!consume_submit_token('checkout', (string)($_POST['submit_token']??''))){
+    flash('Your order was already submitted. Check your orders below.','ok');
+    go($u ? 'orders.php' : 'menu.php');
   } elseif($type==='delivery' && !$deliveryAddr){
     flash('Please enter your delivery address.','err');
   } elseif($promoCode!=='' && $promoError){
@@ -86,6 +93,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
       $decStock=$pdo->prepare('UPDATE products SET stock_qty=stock_qty-?, available=IF(stock_qty-?<=0,0,available) WHERE id=?');
       $neededByProd=[];
       foreach($items as $p) $neededByProd[$p['id']]=($neededByProd[$p['id']]??0)+$p['qty'];
+      ksort($neededByProd, SORT_NUMERIC); // Lock products in deterministic ID order to prevent deadlocks
       foreach($neededByProd as $pid=>$needQty){
         $lockProd->execute([$pid]);
         $row=$lockProd->fetch();
@@ -154,7 +162,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         'pay'=>$pm,
         'total'=>$total,
       ];
-      go('guest-order.php');
+      go('guest-order.php?order='.rawurlencode($no).'&token='.rawurlencode($token));
     }catch(RuntimeException $rx){
       $pdo->rollBack();
       flash($rx->getMessage(),'err');
@@ -204,6 +212,7 @@ head('Checkout'); ?>
 
   <form method="post" data-overlay-title="Sending to the barista!" data-overlay-sub="Whipping up your order right now…" data-overlay-mood="signup" data-overlay-delay="750" class="<?=card('p-4 space-y-3')?>">
     <?=csrf()?>
+    <input type="hidden" name="submit_token" value="<?=e(issue_submit_token('checkout'))?>">
     <input type="hidden" name="promo_code" value="<?=e($promoApplied??'')?>">
     <?php if($u && $maxRedeemable>0): ?>
     <div class="rounded-2xl bg-soft/80 border border-brand/40 p-3 text-sm">

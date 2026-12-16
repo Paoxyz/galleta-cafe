@@ -32,6 +32,28 @@ if (isset($_GET['table']) && trim((string)$_GET['table']) !== '') {
   $_SESSION['table_no'] = substr(trim((string)$_GET['table']), 0, 20);
 }
 
+// Clean fallback error page for web requests if DB/runtime crashes unexpectedly
+if (PHP_SAPI !== 'cli') {
+  set_exception_handler(function (Throwable $e): void {
+    error_log('Galleta Cafe uncaught exception: '.$e->getMessage().' in '.$e->getFile().':'.$e->getLine());
+    if (!headers_sent()) {
+      http_response_code(500);
+      header('Content-Type: text/html; charset=utf-8');
+    }
+    $detail = APP_ENV === 'local' ? '<p style="margin-top:12px;font-size:12px;color:#991B1B;background:#FEF2F2;padding:10px;border-radius:12px;word-break:break-word;">'.htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8').'</p>' : '';
+    echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Service Unavailable · Galleta Café</title></head>'
+      .'<body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#FFF8FB;font-family:system-ui,-apple-system,sans-serif;color:#352B32;padding:24px;">'
+      .'<div style="max-width:440px;width:100%;background:#fff;border:1px solid #F2D5E3;border-radius:24px;padding:32px;text-align:center;box-shadow:0 12px 32px rgba(110,62,87,.08);">'
+      .'<div style="font-size:44px;margin-bottom:8px;">☕</div>'
+      .'<h1 style="margin:0;font-size:22px;">We’ll be right back</h1>'
+      .'<p style="margin:10px 0 0;font-size:14px;color:#82747D;line-height:1.6;">Our café system hit a temporary hiccup (the database may be restarting). Please refresh in a moment.</p>'
+      .$detail
+      .'<p style="margin:20px 0 0;"><a href="'.htmlspecialchars(BASE.'/index.php', ENT_QUOTES, 'UTF-8').'" style="display:inline-block;background:#EFA1C4;color:#352B32;text-decoration:none;font-weight:600;padding:10px 22px;border-radius:999px;">Try again</a></p>'
+      .'</div></body></html>';
+    exit;
+  });
+}
+
 function db(): PDO {
   static $p;
   return $p ??= new PDO(
@@ -71,6 +93,23 @@ function check_csrf(): void {
     http_response_code(419);
     die('Invalid session token. Go back and retry.');
   }
+}
+
+// One-time submission token to prevent double-submit duplicate orders on slow networks
+function issue_submit_token(string $scope): string {
+  $_SESSION['submit_tokens'][$scope] ??= [];
+  $tok = bin2hex(random_bytes(16));
+  $_SESSION['submit_tokens'][$scope][$tok] = time();
+  if (count($_SESSION['submit_tokens'][$scope]) > 10) {
+    array_shift($_SESSION['submit_tokens'][$scope]);
+  }
+  return $tok;
+}
+
+function consume_submit_token(string $scope, string $token): bool {
+  if ($token === '' || empty($_SESSION['submit_tokens'][$scope][$token])) return false;
+  unset($_SESSION['submit_tokens'][$scope][$token]);
+  return true;
 }
 
 function user(): ?array { return $_SESSION['user'] ?? null; }
@@ -399,9 +438,41 @@ function deduct_order_ingredients(PDO $pdo, array $qtyByProductId, array $option
     $lineUsages[]=$usage;
     foreach($usage as $ingredientId=>$amount) $totalUsage[$ingredientId]=($totalUsage[$ingredientId]??0)+$amount;
   }
+  ksort($totalUsage, SORT_NUMERIC);
   $upd=$pdo->prepare('UPDATE ingredients SET stock_qty=GREATEST(0,stock_qty-?) WHERE id=?');
   foreach($totalUsage as $ingredientId=>$amount) if($amount>0) $upd->execute([round($amount,2),(int)$ingredientId]);
   return $lineUsages;
+}
+
+function expire_abandoned_online_orders(PDO $pdo, int $minutes = 30): int {
+  $minutes = max(5, $minutes);
+  $expired = 0;
+  try {
+    $ids = $pdo->query("SELECT id FROM orders WHERE gateway_session_id IS NOT NULL AND payment_status='unpaid' AND status='pending' AND created_at < NOW() - INTERVAL $minutes MINUTE LIMIT 20")->fetchAll(PDO::FETCH_COLUMN);
+    foreach ($ids as $oid) {
+      $pdo->beginTransaction();
+      try {
+        $sel = $pdo->prepare("SELECT id, order_no, status, payment_status FROM orders WHERE id=? FOR UPDATE");
+        $sel->execute([(int)$oid]);
+        $ord = $sel->fetch();
+        if ($ord && $ord['status'] === 'pending' && $ord['payment_status'] === 'unpaid') {
+          $pdo->prepare("UPDATE orders SET status='cancelled', reject_reason=? WHERE id=?")
+            ->execute(["Online payment expired (unpaid after {$minutes} mins)", (int)$oid]);
+          restore_order_stock($pdo, (int)$oid);
+          $pdo->commit();
+          log_act("order {$ord['order_no']}: auto-expired unpaid online checkout");
+          $expired++;
+        } else {
+          $pdo->rollBack();
+        }
+      } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+      }
+    }
+  } catch (Throwable $e) {
+    // Non-fatal background cleanup
+  }
+  return $expired;
 }
 
 function restore_order_stock(PDO $pdo, int $orderId): void {
@@ -463,9 +534,14 @@ function client_ip(): string {
 
 function is_login_rate_limited(string $email): bool {
   $ip = client_ip();
-  $s = db()->prepare('SELECT COUNT(*) FROM login_attempts WHERE (email = ? OR ip = ?) AND attempted_at >= NOW() - INTERVAL 5 MINUTE');
-  $s->execute([strtolower($email), $ip]);
-  return (int)$s->fetchColumn() >= 5;
+  $byEmail = db()->prepare('SELECT COUNT(*) FROM login_attempts WHERE email = ? AND attempted_at >= NOW() - INTERVAL 5 MINUTE');
+  $byEmail->execute([strtolower($email)]);
+  if ((int)$byEmail->fetchColumn() >= 5) return true;
+
+  // Separate higher IP ceiling so shared café Wi-Fi NAT doesn't lock out staff when one guest mistypes a password
+  $byIp = db()->prepare('SELECT COUNT(*) FROM login_attempts WHERE ip = ? AND attempted_at >= NOW() - INTERVAL 5 MINUTE');
+  $byIp->execute([$ip]);
+  return (int)$byIp->fetchColumn() >= 30;
 }
 
 function record_login_failure(string $email): void {

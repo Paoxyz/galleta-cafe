@@ -145,6 +145,17 @@ if($u && !$lookup){
   $s=$d->prepare('SELECT o.*,u.name customer FROM orders o LEFT JOIN users u ON u.id=o.customer_id WHERE o.customer_id=? ORDER BY o.id DESC');
   $s->execute([$u['id']]);
   $os=$s->fetchAll();
+} elseif(!$u && !$lookup && !empty($_SESSION['guest_orders'])){
+  $gNos=array_keys($_SESSION['guest_orders']);
+  $in=implode(',',array_fill(0,count($gNos),'?'));
+  $s=$d->prepare("SELECT o.*,u.name customer FROM orders o LEFT JOIN users u ON u.id=o.customer_id WHERE o.order_no IN ($in) ORDER BY o.id DESC");
+  $s->execute($gNos);
+  foreach($s->fetchAll() as $cand){
+    $tok=(string)($_SESSION['guest_orders'][$cand['order_no']]??'');
+    if($tok!=='' && !empty($cand['lookup_token']) && hash_equals((string)$cand['lookup_token'],$tok)){
+      $os[]=$cand;
+    }
+  }
 }
 
 $flowBase=['pending'=>'Pending','confirmed'=>'Accepted','preparing'=>'Preparing','ready'=>'Ready','completed'=>'Completed'];
@@ -271,8 +282,8 @@ head('My Orders',true); ?>
   </form>
   <?php if($lookupError): ?><div class="rounded-2xl bg-red-100 text-red-800 px-4 py-3 mb-4 text-sm"><?=e($lookupError)?></div><?php endif;
   if($found){ show_order($found,$items,$flowBase,[],true); }
-  if($u && !$lookup): ?>
-    <h2 class="mb-3 font-medium">Your recent orders</h2>
+  if(($u || $os) && !$lookup): ?>
+    <h2 class="mb-3 font-medium"><?=$u ? 'Your recent orders' : 'Your orders on this device'?></h2>
     <?php if(!$os): ?><div class="<?=card('p-10 text-center text-mute')?>">No orders yet.</div><?php endif;
     foreach($os as $o){
       $i=$d->prepare('SELECT oi.*,p.image FROM order_items oi LEFT JOIN products p ON p.id=oi.product_id WHERE oi.order_id=?');

@@ -1,11 +1,36 @@
 <?php require 'includes/layout.php';
-$no=$_SESSION['guest_order_no']??'';
-$token=$_SESSION['guest_order_token']??($_SESSION['guest_orders'][$no]??'');
-$nickname=$_SESSION['guest_nickname']??'';
-$summary=$_SESSION['guest_order_summary']??null;
-unset($_SESSION['guest_order_no'],$_SESSION['guest_order_token'],$_SESSION['guest_nickname'],$_SESSION['guest_order_summary']);
+$no=trim((string)($_GET['order'] ?? $_SESSION['guest_order_no'] ?? ''));
+$token=trim((string)($_GET['token'] ?? $_SESSION['guest_order_token'] ?? ($_SESSION['guest_orders'][$no] ?? '')));
+$nickname=(string)($_SESSION['guest_nickname'] ?? '');
+$summary=$_SESSION['guest_order_summary'] ?? null;
+
 if(!$no) go('menu.php');
-$q='order='.rawurlencode($no).($token ? '&token='.rawurlencode($token) : '');
+
+// Load from DB so refreshing the tab on mobile never loses the order confirmation
+$s=db()->prepare('SELECT o.*,u.name customer FROM orders o LEFT JOIN users u ON u.id=o.customer_id WHERE o.order_no=? LIMIT 1');
+$s->execute([$no]);
+$ord=$s->fetch();
+$validToken=$ord && !empty($ord['lookup_token']) && (
+  ($token!=='' && hash_equals((string)$ord['lookup_token'], $token)) ||
+  (!empty($_SESSION['guest_orders'][$no]) && hash_equals((string)$ord['lookup_token'], (string)$_SESSION['guest_orders'][$no]))
+);
+if(!$ord || !$validToken) go('menu.php');
+
+$token=(string)$ord['lookup_token'];
+$_SESSION['guest_orders'][$no]=$token;
+if($nickname==='') $nickname=order_display_name($ord);
+if(!is_array($summary)){
+  $summary=[
+    'type'=>$ord['order_type'],
+    'table'=>$ord['table_no'],
+    'address'=>$ord['delivery_address'],
+    'pickup'=>$ord['pickup_time'],
+    'pay'=>$ord['payment_method'],
+    'total'=>$ord['total'],
+  ];
+}
+
+$q='order='.rawurlencode($no).'&token='.rawurlencode($token);
 head('Order Confirmed'); ?>
 <div id="order-celebrate" class="<?=card('max-w-xl mx-auto p-8 sm:p-10 text-center relative overflow-hidden')?>">
   <div class="float-slow absolute -right-10 -top-10 h-32 w-32 rounded-full bg-soft/80"></div>

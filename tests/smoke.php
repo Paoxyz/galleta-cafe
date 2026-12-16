@@ -22,6 +22,8 @@ ok('Drink option pricing (Large + Oat Milk + Extra Shot = 85)', $opt['extra'] ==
 ok('Drink option text formatting', strpos($opt['text'], 'Iced · Large · 50% sugar') === 0, 'got '.$opt['text']);
 ok('Cart line key distinguishes options', cart_line_key(1, 'Iced') !== cart_line_key(1, 'Hot'));
 ok('Order display name prefers guest_name', order_display_name(['guest_name'=>'Alex','customer'=>'Maria']) === 'Alex');
+$st = issue_submit_token('checkout');
+ok('One-time submit token consumes once and blocks double-submit', consume_submit_token('checkout', $st) === true && consume_submit_token('checkout', $st) === false);
 ok('Drink option selections retain inventory modifiers', $opt['data']['size']==='Large' && in_array('Oat Milk',$opt['data']['addons'],true));
 ok('PayMongo maps GCash to its hosted-checkout method', paymongo_method_types('GCash')===['gcash']);
 ok('Unsupported payment methods remain manual', paymongo_method_types('Pay at counter')===[]);

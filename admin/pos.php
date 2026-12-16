@@ -12,6 +12,10 @@ $cafeTables=cafe_tables();
 
 if($_SERVER['REQUEST_METHOD']==='POST'){
   check_csrf();
+  if(!consume_submit_token('pos', (string)($_POST['submit_token']??''))){
+    flash('Duplicate submission ignored. Check the Order Board if the order was already created.');
+    go('admin/pos.php');
+  }
   $rawItems=json_decode((string)($_POST['items_json']??'[]'), true);
   if(!is_array($rawItems) || !$rawItems){
     flash('Add at least one item to the order.','err');
@@ -57,6 +61,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $lock=$d->prepare('SELECT id,name,price,available,stock_qty,has_options FROM products WHERE id=? FOR UPDATE');
     $dec=$d->prepare('UPDATE products SET stock_qty=stock_qty-?, available=IF(stock_qty-?<=0,0,available) WHERE id=?');
     $prodMap=[];
+    ksort($qtyById, SORT_NUMERIC); // Lock products in deterministic ID order to prevent deadlocks
     foreach($qtyById as $pid=>$needQty){
       $lock->execute([$pid]);
       $p=$lock->fetch();
@@ -190,6 +195,7 @@ head('Take Order (POS)'); ?>
   <!-- RIGHT: Clean, Touch-Friendly Order Ticket -->
   <form method="post" id="pos-form" data-overlay-title="Sending order!" data-overlay-sub="Printing receipt & notifying kitchen…" data-overlay-mood="signup" data-overlay-delay="500" class="<?=card('p-4 sm:p-5 space-y-4 lg:sticky lg:top-20 shadow-md')?>">
     <?=csrf()?>
+    <input type="hidden" name="submit_token" value="<?=e(issue_submit_token('pos'))?>">
     <input type="hidden" name="items_json" id="pos-items-json" value="[]">
     <input type="hidden" name="type" id="pos-type-val" value="dine-in">
     <input type="hidden" name="pay" id="pos-pay-val" value="<?=e($methods[0])?>">

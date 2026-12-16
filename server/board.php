@@ -1,6 +1,10 @@
 <?php require '../includes/layout.php'; require_role(['server','admin']);
 $pdo=db();
 $me=user();
+if (time() - (int)($_SESSION['last_expiry_run'] ?? 0) >= 60) {
+  $_SESSION['last_expiry_run'] = time();
+  expire_abandoned_online_orders($pdo, 30);
+}
 
 // Lightweight JSON polling endpoint for smart refresh & new-order chime
 if(isset($_GET['poll'])){
