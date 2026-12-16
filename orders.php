@@ -24,11 +24,13 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     foreach($its->fetchAll() as $it){
       if(!$it['available'] || ($it['stock_qty']!==null && (int)$it['stock_qty']<=0)){ $skipped++; continue; }
       $optText=(string)($it['options_text']??'');
+      $optData=json_decode((string)($it['options_json']??''),true);
+      if(!is_array($optData)) $optData=[];
       $extra=max(0.0, round((float)$it['price'] - (float)$it['current_price'], 2));
       $key=cart_line_key((int)$it['product_id'], $optText);
       $addQty=min(20, max(1,(int)$it['qty']));
       if(isset($_SESSION['cart'][$key])) $_SESSION['cart'][$key]['qty']=min(20,$_SESSION['cart'][$key]['qty']+$addQty);
-      else $_SESSION['cart'][$key]=['product_id'=>(int)$it['product_id'],'qty'=>$addQty,'options'=>$optText,'extra'=>$extra];
+      else $_SESSION['cart'][$key]=['product_id'=>(int)$it['product_id'],'qty'=>$addQty,'options'=>$optText,'extra'=>$extra,'options_data'=>$optData];
       $added++;
     }
     if($added){
@@ -156,6 +158,15 @@ if($u && !$lookup){
       $os[]=$cand;
     }
   }
+}
+
+$trackedList=$found ? [$found] : $os;
+$pollState=array_map(fn($o)=>['id'=>(int)$o['id'],'status'=>$o['status'],'pay'=>$o['payment_status'],'rider'=>$o['rider_name']??''],$trackedList);
+$pollHash=md5(json_encode($pollState));
+if(isset($_GET['poll'])){
+  header('Content-Type: application/json; charset=utf-8');
+  echo json_encode(['hash'=>$pollHash,'count'=>count($trackedList)]);
+  exit;
 }
 
 $flowBase=['pending'=>'Pending','confirmed'=>'Accepted','preparing'=>'Preparing','ready'=>'Ready','completed'=>'Completed'];
@@ -387,13 +398,24 @@ head('My Orders',true); ?>
   if(modal) modal.addEventListener('click',function(e){ if(e.target===modal) closeCancelModal(); });
   document.addEventListener('keydown',function(e){ if(e.key==='Escape' && modal && !modal.classList.contains('hidden')) closeCancelModal(); });
 
-  // Refresh order status quietly every 20s only if user isn't typing or viewing the cancel modal
-  setInterval(function(){
-    var a=document.activeElement;
-    if(a && (a.tagName==='INPUT'||a.tagName==='TEXTAREA')) return;
-    if(modal && !modal.classList.contains('hidden')) return;
-    window.location.reload();
-  }, 20000);
+  // Smart JSON polling every 15s: only refreshes when an order's status or payment actually changes
+  var currentHash=<?=json_encode($pollHash)?>;
+  var hasTracked=<?=count($trackedList)>0?'true':'false'?>;
+  if(hasTracked){
+    var pollUrl=window.location.pathname+(window.location.search?window.location.search+'&poll=1':'?poll=1');
+    setInterval(function(){
+      fetch(pollUrl,{cache:'no-store'})
+        .then(function(r){ return r.ok ? r.json() : null; })
+        .then(function(data){
+          if(!data || data.hash===currentHash) return;
+          var a=document.activeElement;
+          if(a && (a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.tagName==='SELECT')) return;
+          if(modal && !modal.classList.contains('hidden')) return;
+          window.location.reload();
+        })
+        .catch(function(){});
+    }, 15000);
+  }
 })();
 </script>
 <?php foot();

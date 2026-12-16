@@ -58,7 +58,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 
   $d->beginTransaction();
   try{
-    $lock=$d->prepare('SELECT id,name,price,available,stock_qty,has_options FROM products WHERE id=? FOR UPDATE');
+    $lock=$d->prepare('SELECT id,name,price,cost_price,available,stock_qty,has_options FROM products WHERE id=? FOR UPDATE');
     $dec=$d->prepare('UPDATE products SET stock_qty=stock_qty-?, available=IF(stock_qty-?<=0,0,available) WHERE id=?');
     $prodMap=[];
     ksort($qtyById, SORT_NUMERIC); // Lock products in deterministic ID order to prevent deadlocks
@@ -78,7 +78,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
       $optText=!empty($p['has_options']) ? $pl['options'] : '';
       $unitPrice=round((float)$p['price']+$extra,2);
       $sub+=round($unitPrice*$pl['qty'],2);
-      $lines[]=['id'=>$pl['id'],'name'=>$p['name'],'options'=>$optText,'options_data'=>$pl['options_data'],'price'=>$unitPrice,'qty'=>$pl['qty']];
+      $lines[]=['id'=>$pl['id'],'name'=>$p['name'],'options'=>$optText,'options_data'=>$pl['options_data'],'price'=>$unitPrice,'unit_cost'=>(float)($p['cost_price']??0),'qty'=>$pl['qty']];
     }
     $ingredientUsages=deduct_order_ingredients($d,$qtyById,$lines);
     $sub=round($sub,2);
@@ -98,17 +98,20 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
       $ex=$d->prepare('SELECT 1 FROM orders WHERE order_no=?'); $ex->execute([$no]);
     }while($ex->fetchColumn());
     $token=bin2hex(random_bytes(16));
+    if($markPaid && strtolower($pm)==='cash' && $cashTendered!==null && $cashTendered < $total){
+      throw new RuntimeException('Cash tendered ('.money($cashTendered).') is less than the order total ('.money($total).').');
+    }
     $changeDue=($cashTendered!==null && $cashTendered>=$total) ? round($cashTendered-$total,2) : null;
 
     $d->prepare("INSERT INTO orders(order_no,lookup_token,customer_id,guest_name,server_id,order_type,table_no,delivery_address,delivery_fee,subtotal,promo_code,discount,service_charge,tax,total,payment_method,payment_ref,cash_tendered,change_due,payment_status,status,notes) VALUES(?,?,NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'unpaid','confirmed',?)")
       ->execute([$no,$token,$nickname,user()['id'],$type,$tableNo?:null,$deliveryAddr?:null,$deliveryFee,$sub,$promoApplied,$discount,$svc,$tax,$total,$pm,$payRef?:null,$cashTendered,$changeDue,$notes]);
     $oid=(int)$d->lastInsertId();
 
-    $ins=$d->prepare('INSERT INTO order_items(order_id,product_id,product_name,options_text,options_json,ingredient_usage_json,price,qty) VALUES(?,?,?,?,?,?,?,?)');
+    $ins=$d->prepare('INSERT INTO order_items(order_id,product_id,product_name,options_text,options_json,ingredient_usage_json,price,unit_cost,qty) VALUES(?,?,?,?,?,?,?,?,?)');
     foreach($lines as $idx=>$l){
       $optionsJson=$l['options_data']?json_encode($l['options_data'],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES):null;
       $usageJson=!empty($ingredientUsages[$idx])?json_encode($ingredientUsages[$idx]):null;
-      $ins->execute([$oid,$l['id'],$l['name'],$l['options']?:null,$optionsJson,$usageJson,$l['price'],$l['qty']]);
+      $ins->execute([$oid,$l['id'],$l['name'],$l['options']?:null,$optionsJson,$usageJson,$l['price'],$l['unit_cost'],$l['qty']]);
     }
 
     if($markPaid) record_order_paid($d,$oid,$payRef?:null);
@@ -366,6 +369,11 @@ head('Take Order (POS)'); ?>
   var changeEl=document.getElementById('pos-change');
 
   function fmt(n){ return sym+Number(n).toFixed(2); }
+  function escHtml(s){
+    return String(s==null?'':s).replace(/[&<>"']/g,function(ch){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];
+    });
+  }
   function totalQtyForProduct(pid){
     return lines.reduce(function(s,l){ return s+(l.id===pid?l.qty:0); },0);
   }
@@ -408,8 +416,8 @@ head('Take Order (POS)'); ?>
         payload.push({id:l.id, qty:l.qty, opts:l.opts});
         html+='<div class="rounded-2xl bg-light border border-line/70 px-3 py-2.5 flex items-center justify-between gap-2">'
           +'<div class="min-w-0 flex-1">'
-          +'<div class="font-semibold text-sm truncate">'+l.name+'</div>'
-          +(l.optionsText ? '<div class="text-[11px] text-[#C978A1] truncate">'+l.optionsText+'</div>' : '')
+          +'<div class="font-semibold text-sm truncate">'+escHtml(l.name)+'</div>'
+          +(l.optionsText ? '<div class="text-[11px] text-[#C978A1] truncate">'+escHtml(l.optionsText)+'</div>' : '')
           +'<div class="text-xs text-mute">'+fmt(unit)+' × '+l.qty+' = <b class="text-ink">'+fmt(unit*l.qty)+'</b></div>'
           +'</div>'
           +'<div class="flex items-center gap-1 shrink-0">'
@@ -461,13 +469,23 @@ head('Take Order (POS)'); ?>
     updateChange();
   }
 
+  var markPaidCb=document.querySelector('#pos-form input[name="mark_paid"]');
   function updateChange(){
-    var tend=parseFloat((tenderEl&&tenderEl.value)||'0')||0;
-    if(tend<=0){ changeEl.textContent=fmt(0); changeEl.className='text-lg text-mute'; return; }
-    var diff=tend-grandTotal;
-    if(diff<0){ changeEl.textContent='Short '+fmt(Math.abs(diff)); changeEl.className='text-sm text-red-700'; }
-    else { changeEl.textContent=fmt(diff); changeEl.className='text-lg text-green-700'; }
+    var isCash=(payVal && payVal.value.toLowerCase()==='cash');
+    var tendRaw=(tenderEl&&tenderEl.value||'').trim();
+    var tend=parseFloat(tendRaw||'0')||0;
+    var isShort=false;
+    if(!tendRaw || tend<=0){ changeEl.textContent=fmt(0); changeEl.className='text-lg text-mute'; }
+    else {
+      var diff=tend-grandTotal;
+      if(diff<0){ changeEl.textContent='Short '+fmt(Math.abs(diff)); changeEl.className='text-sm text-red-700'; isShort=true; }
+      else { changeEl.textContent=fmt(diff); changeEl.className='text-lg text-green-700'; }
+    }
+    if(lines.length){
+      submitBtn.disabled=(isCash && markPaidCb && markPaidCb.checked && isShort);
+    }
   }
+  if(markPaidCb) markPaidCb.addEventListener('change',updateChange);
 
   // Grid item clicks & customize button
   var modal=document.getElementById('pos-opt-modal'), activeCard=null;
@@ -547,6 +565,7 @@ head('Take Order (POS)'); ?>
       var isCash=payVal.value.toLowerCase()==='cash';
       cashBox.classList.toggle('hidden',!isCash);
       refBox.classList.toggle('hidden',isCash);
+      updateChange();
     });
   });
 

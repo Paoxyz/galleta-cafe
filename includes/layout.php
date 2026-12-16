@@ -71,10 +71,31 @@ function head($title,$minimal=false){
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="<?=$b?>/assets/vendor/tailwindcss.js"></script>
 <script>if(window.tailwind){tailwind.config={theme:{extend:{colors:{brand:'#EFA1C4',soft:'#FCEAF2',light:'#FFF8FB',ink:'#271E24',mute:'#7B6D75',line:'#F2D5E3'}}}};}</script>
-<link rel="stylesheet" href="<?=$b?>/assets/css/cafe-ui.css?v=6">
+<link rel="stylesheet" href="<?=$b?>/assets/css/cafe-ui.css?v=12">
+<script>
+(function(){
+  try{
+    var raw=sessionStorage.getItem('galleta_scroll_preserve');
+    if(raw){
+      var d=JSON.parse(raw);
+      if(d && d.path===window.location.pathname && (Date.now()-(d.ts||0))<15000){
+        if('scrollRestoration' in history) history.scrollRestoration='manual';
+        document.documentElement.classList.add('is-restoring-scroll');
+        window.__galletaRestoreY=typeof d.y==='number'?d.y:0;
+      }
+    } else if(sessionStorage.getItem('galleta_nav_transition')==='1'){
+      document.documentElement.classList.add('is-nav-entering');
+    }
+  }catch(e){}
+})();
+</script>
 <script src="<?=$b?>/assets/vendor/lucide.min.js" defer></script>
+<script src="<?=$b?>/assets/vendor/gsap.min.js" defer></script>
+<script src="<?=$b?>/assets/vendor/ScrollTrigger.min.js" defer></script>
+<script src="<?=$b?>/assets/vendor/Flip.min.js" defer></script>
+<script src="<?=$b?>/assets/vendor/lenis.min.js" defer></script>
 <script src="<?=$b?>/assets/js/image-explode.js?v=2" defer></script>
-<script src="<?=$b?>/assets/js/cafe-interactions.js?v=1" defer></script>
+<script src="<?=$b?>/assets/js/cafe-interactions.js?v=7" defer></script>
 </head>
 <body class="bg-light text-ink min-h-screen overflow-x-hidden selection:bg-soft selection:text-ink">
 
@@ -284,31 +305,13 @@ if(siteHeader){
       .finally(function(){if(submit)submit.disabled=false});
   });
 
-  var navTimer=null;
-  document.addEventListener('click',function(e){
-    if(reduced || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    var a=e.target.closest('a[href]');
-    if(!a) return;
-    var href=a.getAttribute('href')||'';
-    if(!href || href.startsWith('#') || href.startsWith('javascript:') || a.target==='_blank' || a.hasAttribute('download')) return;
-    if(href.indexOf('ticket.php')!==-1 || href.indexOf('format=csv')!==-1) return;
-    try{
-      var url=new URL(a.href, window.location.href);
-      if(url.origin!==window.location.origin) return;
-      if(url.pathname===window.location.pathname && url.search===window.location.search && url.hash) return;
-    }catch(err){ return; }
-    clearTimeout(navTimer);
-    navTimer=setTimeout(function(){
-      window.showCafeOverlay({title:'Brewing…', sub:'Loading your page.'});
-    }, 220);
-  });
 })();
 </script>
 <main class="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 min-w-0">
 <?php if($f): ?><div data-flash-type="<?=e($f[1])?>" class="flash-banner mb-6 px-4 py-3 rounded-xl text-sm flex items-center justify-between gap-3 <?=$f[1]==='ok'?'bg-soft/90 border border-brand/50 text-ink':'bg-red-50 border border-red-200 text-red-800'?>"><span class="flex items-center gap-2"><?php if($f[1]==='ok'): ?><svg class="success-check-svg text-[#C978A1]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="success-check-path" d="M5 13l4 4L19 7"/></svg><?php else: ?><?=icon('alert-circle','w-4 h-4 text-red-600')?><?php endif ?><span><?=e($f[0])?></span></span><button type="button" onclick="this.parentElement.remove()" class="p-1 opacity-60 hover:opacity-100 transition" aria-label="Dismiss"><?=icon('x','w-4 h-4')?></button></div><?php endif;
 }
 function foot(){
-  echo '</main><script>if(window.refreshCafeIcons)window.refreshCafeIcons();</script></body></html>';
+  echo '</main><script>if(typeof window.__galletaRestoreY==="number"){window.scrollTo(0,window.__galletaRestoreY);}if(window.refreshCafeIcons)window.refreshCafeIcons();</script></body></html>';
 }
 function card($c=''){ return 'cafe-card rounded-2xl '.$c; }
 const BTN='btn-cafe inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-brand text-ink font-semibold hover:bg-[#E78FB8] transition';

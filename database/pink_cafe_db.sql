@@ -103,6 +103,7 @@ CREATE TABLE order_items(
   options_json TEXT NULL,
   ingredient_usage_json TEXT NULL,
   price DECIMAL(10,2) NOT NULL,
+  unit_cost DECIMAL(10,2) NULL DEFAULT NULL,
   qty INT NOT NULL,
   FOREIGN KEY(order_id) REFERENCES orders(id) ON DELETE CASCADE,
   FOREIGN KEY(product_id) REFERENCES products(id)
@@ -114,9 +115,12 @@ CREATE TABLE payments(
   method VARCHAR(30),
   reference_no VARCHAR(80) NULL,
   amount DECIMAL(10,2),
+  collected_by INT NULL,
   paid_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY(order_id) REFERENCES orders(id) ON DELETE CASCADE,
-  INDEX(order_id)
+  FOREIGN KEY(collected_by) REFERENCES users(id) ON DELETE SET NULL,
+  INDEX(order_id),
+  INDEX(collected_by)
 ) ENGINE=InnoDB;
 
 CREATE TABLE cafe_settings(

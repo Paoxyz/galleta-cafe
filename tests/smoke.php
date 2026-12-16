@@ -54,6 +54,10 @@ try {
   $missing = array_values(array_diff($required, $tables));
   ok('All 18 application tables present', empty($missing), 'missing: '.implode(', ', $missing));
 
+  $oiCols = $pdo->query('SHOW COLUMNS FROM order_items')->fetchAll(PDO::FETCH_COLUMN);
+  $payCols = $pdo->query('SHOW COLUMNS FROM payments')->fetchAll(PDO::FETCH_COLUMN);
+  ok('order_items.unit_cost and payments.collected_by columns present', in_array('unit_cost', $oiCols, true) && in_array('collected_by', $payCols, true));
+
   $pr = find_valid_promo('WELCOME10', 200.0);
   ok('Promo WELCOME10 gives 20.00 off 200.00', $pr['discount'] === 20.0 && $pr['error'] === null);
   $prLow = find_valid_promo('SWEET20', 100.0);
