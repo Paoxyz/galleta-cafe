@@ -38,6 +38,7 @@ function head($title,$minimal=false){
     $links[]=['server/board.php','Order Board'];
     $links[]=['server/tables.php','Tables'];
     $links[]=['admin/pos.php','Counter POS'];
+    $links[]=['server/coupons.php','Coupons'];
     $links[]=['server/stock.php','Stock'];
     $links[]=['server/pickup.php','Now Serving'];
     $links[]=['server/shift.php','My Shift'];

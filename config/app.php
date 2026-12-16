@@ -382,7 +382,7 @@ function cart_load_items(bool $availableOnly = false): array {
 }
 
 // --- Promo helpers ---
-function find_valid_promo(string $code, float $subtotal): array {
+function find_valid_promo(string $code, float $subtotal, ?int $customerId = null): array {
   $code = strtoupper(trim($code));
   if ($code === '') return ['promo' => null, 'discount' => 0.0, 'error' => null];
   $s = db()->prepare('SELECT * FROM promos WHERE code = ? LIMIT 1');
@@ -391,6 +391,19 @@ function find_valid_promo(string $code, float $subtotal): array {
   if (!$p || !$p['active']) return ['promo' => null, 'discount' => 0.0, 'error' => 'Promo code is invalid or inactive.'];
   if (!empty($p['expires_at']) && $p['expires_at'] < date('Y-m-d')) {
     return ['promo' => null, 'discount' => 0.0, 'error' => 'That promo code has expired.'];
+  }
+  if (!empty($p['customer_id'])) {
+    $uid = $customerId;
+    if ($uid === null) {
+      $u = user();
+      if ($u && ($u['role'] ?? '') === 'customer') $uid = (int)$u['id'];
+    }
+    if ($uid === null || (int)$p['customer_id'] !== (int)$uid) {
+      return ['promo' => null, 'discount' => 0.0, 'error' => 'This coupon is assigned to a specific customer account.'];
+    }
+  }
+  if ($p['max_uses'] !== null && (int)($p['uses_count'] ?? 0) >= (int)$p['max_uses']) {
+    return ['promo' => null, 'discount' => 0.0, 'error' => 'This coupon has reached its usage limit.'];
   }
   if ($subtotal < (float)$p['min_subtotal']) {
     return ['promo' => null, 'discount' => 0.0, 'error' => 'Minimum order of '.money($p['min_subtotal']).' required for '.$code.'.'];

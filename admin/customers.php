@@ -107,7 +107,7 @@ head('Customers'); ?>
         <td>
           <form method="post" class="inline"><?=csrf()?><input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="<?=$customer['id']?>"><button class="rounded-full px-2.5 py-0.5 text-xs font-medium <?=$customer['active']?'bg-soft text-ink':'bg-red-100 text-red-700'?>"><?=$customer['active']?'Active':'Inactive'?></button></form>
         </td>
-        <td class="p-3 text-right whitespace-nowrap"><a class="mr-3 underline" href="?edit=<?=$customer['id']?>">Edit</a><form method="post" class="inline" onsubmit="return confirm('Delete this customer?')"><?=csrf()?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?=$customer['id']?>"><button class="text-red-700 underline">Delete</button></form></td>
+        <td class="p-3 text-right whitespace-nowrap"><a class="mr-3 inline-flex items-center gap-1 rounded-lg bg-soft px-2.5 py-1 text-xs font-semibold text-[#C978A1] hover:bg-brand hover:text-ink transition" href="promos.php?customer_id=<?=$customer['id']?>"><?=icon('gift','w-3.5 h-3.5')?> Gift Coupon</a><a class="mr-3 underline text-xs" href="?edit=<?=$customer['id']?>">Edit</a><form method="post" class="inline" onsubmit="return confirm('Delete this customer?')"><?=csrf()?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?=$customer['id']?>"><button class="text-red-700 underline text-xs">Delete</button></form></td>
       </tr>
       <?php endforeach ?>
       <?php if(!$customers): ?><tr><td class="p-8 text-center text-mute" colspan="6">No customers found.</td></tr><?php endif ?>

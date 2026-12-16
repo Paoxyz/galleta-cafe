@@ -30,12 +30,18 @@ if($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['act']??'')==='apply_coupon'){
     unset($_SESSION['promo_code']);
     flash('Coupon removed.');
   } else {
-    $chk=$d->prepare('SELECT code,label FROM promos WHERE code=? AND active=1 AND (expires_at IS NULL OR expires_at>=CURDATE()) LIMIT 1');
+    $chk=$d->prepare('SELECT code,label,customer_id,max_uses,uses_count FROM promos WHERE code=? AND active=1 AND (expires_at IS NULL OR expires_at>=CURDATE()) LIMIT 1');
     $chk->execute([$code]);
     $pr=$chk->fetch();
     if($pr){
-      $_SESSION['promo_code']=$pr['code'];
-      flash("Coupon {$pr['code']} ({$pr['label']}) saved for checkout!");
+      if(!empty($pr['customer_id']) && (!$u || (int)$u['id']!==(int)$pr['customer_id'])){
+        flash('That coupon is assigned to another customer account.','err');
+      } elseif($pr['max_uses']!==null && (int)$pr['uses_count']>=(int)$pr['max_uses']){
+        flash('That coupon has already been redeemed.','err');
+      } else {
+        $_SESSION['promo_code']=$pr['code'];
+        flash("Coupon {$pr['code']} ({$pr['label']}) saved for checkout!");
+      }
     } else {
       flash('That coupon is no longer available.','err');
     }
@@ -68,7 +74,10 @@ $tier=$points>=200 ? 'Café VIP' : ($points>=75 ? 'Latte Regular' : 'Cookie Love
 $tierNext=$points>=200 ? 500 : ($points>=75 ? 200 : 75);
 $tierPct=min(100, (int)round(($points / max(1,$tierNext)) * 100));
 
-$promos=$d->query('SELECT * FROM promos WHERE active=1 AND (expires_at IS NULL OR expires_at>=CURDATE()) ORDER BY id ASC')->fetchAll();
+$promoSql='SELECT * FROM promos WHERE active=1 AND (expires_at IS NULL OR expires_at>=CURDATE()) AND (max_uses IS NULL OR uses_count < max_uses) AND (customer_id IS NULL'.($u?' OR customer_id=?':'').') ORDER BY (customer_id IS NOT NULL) DESC, id DESC';
+$promoStmt=$d->prepare($promoSql);
+$promoStmt->execute($u ? [(int)$u['id']] : []);
+$promos=$promoStmt->fetchAll();
 $appliedCoupon=$_SESSION['promo_code']??'';
 $cartLoaded=cart_load_items(false);
 $cartCnt=cart_count();
@@ -257,7 +266,8 @@ head('Menu'); ?>
         <input type="hidden" name="act" value="apply_coupon">
         <input type="hidden" name="code" value="<?=e($pr['code'])?>">
         <div class="min-w-0">
-          <div class="flex items-center gap-1.5">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <?php if(!empty($pr['customer_id'])): ?><span class="inline-flex items-center gap-0.5 rounded-md bg-[#C978A1] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white"><?=icon('gift','w-2.5 h-2.5')?> For You</span><?php endif ?>
             <span class="rounded-md bg-brand/35 px-2 py-0.5 text-[10px] font-bold text-ink"><?=$badge?></span>
             <b class="text-xs tracking-wide truncate"><?=e($pr['code'])?></b>
           </div>

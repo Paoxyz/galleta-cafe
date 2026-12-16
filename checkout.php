@@ -125,6 +125,18 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         $pdo->prepare('UPDATE users SET loyalty_points = loyalty_points - ? WHERE id = ?')->execute([$redeemPts,$custId]);
       }
 
+      if($promoApplied){
+        $lockPromo=$pdo->prepare('SELECT id,max_uses,uses_count FROM promos WHERE code=? FOR UPDATE');
+        $lockPromo->execute([$promoApplied]);
+        $prRow=$lockPromo->fetch();
+        if($prRow){
+          if($prRow['max_uses']!==null && (int)$prRow['uses_count']>=(int)$prRow['max_uses']){
+            throw new RuntimeException('This coupon has already been redeemed.');
+          }
+          $pdo->prepare('UPDATE promos SET uses_count = uses_count + 1 WHERE id=?')->execute([$prRow['id']]);
+        }
+      }
+
       $pdo->prepare('INSERT INTO orders(order_no,lookup_token,customer_id,guest_name,order_type,table_no,delivery_address,delivery_fee,pickup_time,subtotal,promo_code,discount,points_redeemed,service_charge,tax,total,payment_method,payment_ref,notes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
         ->execute([$no,$token,$custId,$guestName,$type,$tableNo?:null,$deliveryAddr?:null,$deliveryFee,$pickupTime?:null,$sub,$promoApplied,$discount,$redeemPts,$svc,$tax,$total,$pm,$payRef?:null,substr($notes,0,300)]);
       $oid=(int)$pdo->lastInsertId();

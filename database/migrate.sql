@@ -241,3 +241,9 @@ UPDATE order_items oi
 
 ALTER TABLE payments
   ADD COLUMN IF NOT EXISTS collected_by INT NULL AFTER amount;
+
+-- Customer-specific coupons & usage tracking
+ALTER TABLE promos
+  ADD COLUMN IF NOT EXISTS customer_id INT NULL DEFAULT NULL AFTER active,
+  ADD COLUMN IF NOT EXISTS max_uses INT NULL DEFAULT NULL AFTER customer_id,
+  ADD COLUMN IF NOT EXISTS uses_count INT NOT NULL DEFAULT 0 AFTER max_uses;
