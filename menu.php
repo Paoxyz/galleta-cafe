@@ -74,6 +74,28 @@ $cartLoaded=cart_load_items(false);
 $cartCnt=cart_count();
 $cartSub=$cartLoaded['subtotal'];
 
+$activePromoObj=null;
+foreach($promos as $prItem){
+  if($appliedCoupon && $prItem['code']===$appliedCoupon){ $activePromoObj=$prItem; break; }
+}
+$couponBadgeShort='';
+$couponPreviewDiscount=0.0;
+$couponMinNeed=0.0;
+if($activePromoObj){
+  $valClean=rtrim(rtrim((string)$activePromoObj['value'],'0'),'.');
+  $couponBadgeShort=$activePromoObj['type']==='percent' ? '-'.$valClean.'%' : '-'.money($activePromoObj['value']);
+  if($cartSub > 0){
+    $prEval=find_valid_promo($activePromoObj['code'], $cartSub);
+    $couponPreviewDiscount=(float)$prEval['discount'];
+    if($prEval['error'] && (float)$activePromoObj['min_subtotal'] > $cartSub){
+      $couponMinNeed=round((float)$activePromoObj['min_subtotal'] - $cartSub, 2);
+    }
+  } elseif((float)$activePromoObj['min_subtotal'] > 0){
+    $couponMinNeed=(float)$activePromoObj['min_subtotal'];
+  }
+}
+$cartEstTotal=max(0.0, round($cartSub - $couponPreviewDiscount, 2));
+
 $activeOrder=null;
 $totalOrders=0;
 if($u){
@@ -156,12 +178,15 @@ head('Menu'); ?>
       <div class="flex items-start justify-between gap-2">
         <div>
           <p class="text-[11px] font-semibold uppercase tracking-wider text-mute">Coupons &amp; Deals</p>
-          <div class="font-display text-xl text-ink mt-1"><?=$appliedCoupon ? e($appliedCoupon) : count($promos).' available'?></div>
+          <div class="font-display text-xl text-ink mt-1 flex items-center gap-2 flex-wrap">
+            <span><?=$appliedCoupon ? e($appliedCoupon) : count($promos).' available'?></span>
+            <?php if($couponBadgeShort): ?><span class="font-sans rounded-md bg-green-100 text-green-800 px-2 py-0.5 text-[11px] font-bold"><?=e($couponBadgeShort)?></span><?php endif ?>
+          </div>
         </div>
         <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-soft text-[#C978A1]"><?=icon('ticket-percent','w-4 h-4')?></span>
       </div>
       <div class="mt-3 flex items-center justify-between text-xs">
-        <span class="<?=$appliedCoupon?'text-green-700 font-medium inline-flex items-center gap-1':'text-mute'?>"><?=$appliedCoupon ? icon('check','w-3.5 h-3.5').' Applied for checkout' : 'Select a coupon below'?></span>
+        <span class="<?=$appliedCoupon?'text-green-700 font-medium inline-flex items-center gap-1':'text-mute'?>"><?=$appliedCoupon ? icon('check','w-3.5 h-3.5').($couponPreviewDiscount>0 ? ' Saving '.money($couponPreviewDiscount) : ' Active for checkout') : 'Select a coupon below'?></span>
         <a href="#coupons-strip" class="font-semibold text-[#C978A1] hover:underline">View</a>
       </div>
     </div>
@@ -171,7 +196,21 @@ head('Menu'); ?>
       <div class="flex items-start justify-between gap-2">
         <div>
           <p class="text-[11px] font-semibold uppercase tracking-wider text-mute">Your Bag</p>
-          <div class="font-display text-xl text-ink mt-1"><span data-cart-count><?=$cartCnt?></span> item<?=$cartCnt===1?'':'s'?> · <span class="text-[#C978A1]"><?=money($cartSub)?></span></div>
+          <div class="font-display text-xl text-ink mt-1 flex items-baseline gap-1.5 flex-wrap">
+            <span><span data-cart-count><?=$cartCnt?></span> item<?=$cartCnt===1?'':'s'?> ·</span>
+            <?php if($couponPreviewDiscount > 0): ?>
+              <span class="font-sans text-xs text-mute line-through"><?=money($cartSub)?></span>
+              <span class="text-[#C978A1]"><?=money($cartEstTotal)?></span>
+              <span class="font-sans rounded-md bg-green-100 text-green-800 px-1.5 py-0.5 text-[10px] font-bold"><?=e($couponBadgeShort)?></span>
+            <?php else: ?>
+              <span class="text-[#C978A1]"><?=money($cartSub)?></span>
+            <?php endif ?>
+          </div>
+          <?php if($activePromoObj && $couponMinNeed > 0): ?>
+          <p class="text-[11px] text-amber-700 mt-1">Add <b><?=money($couponMinNeed)?></b> more for <?=e($activePromoObj['code'])?> (<?=e($couponBadgeShort)?>)</p>
+          <?php elseif($couponPreviewDiscount > 0): ?>
+          <p class="text-[11px] text-green-700 mt-1">You save <b><?=money($couponPreviewDiscount)?></b> with <?=e($appliedCoupon)?></p>
+          <?php endif ?>
         </div>
         <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-soft text-[#C978A1]"><?=icon('shopping-bag','w-4 h-4')?></span>
       </div>
@@ -263,13 +302,14 @@ head('Menu'); ?>
   $isFav=in_array((int)$p['id'],$favIds,true);
   $delay=($ci++%4)*55;
   $searchHay=strtolower(trim($p['name'].' '.($p['description']??'').' '.$name));
-?><div data-reveal data-delay="<?=$delay?>" data-product-id="<?=$p['id']?>" data-menu-card data-search="<?=e($searchHay)?>" data-item-name="<?=e($p['name'])?>" data-item-cat="<?=e($name)?>" data-item-price="<?=e(money($p['price']))?>" class="<?=card('menu-card cafe-card-hover group overflow-hidden flex flex-col')?>"><div class="img-skeleton relative overflow-hidden h-48 bg-soft"><?=img($p,'w-full h-full object-cover editorial-img-zoom')?><?php if($u): ?><form method="post" class="absolute right-2.5 top-2.5"><?=csrf()?><input type="hidden" name="act" value="toggle_fav"><input type="hidden" name="id" value="<?=$p['id']?>"><button aria-label="Toggle favorite <?=e($p['name'])?>" class="h-8 w-8 rounded-full bg-white/95 backdrop-blur border border-line/80 shadow-sm flex items-center justify-center transition hover:scale-105 <?=$isFav?'text-[#C978A1]':'text-mute hover:text-[#C978A1]'?>"><i data-lucide="heart" class="w-4 h-4 <?=$isFav?'fill-[#C978A1]':''?>" aria-hidden="true"></i></button></form><?php endif ?></div><div class="p-4 flex flex-col flex-1"><div class="flex gap-1.5 flex-wrap text-[10px] mb-1.5"><?php if($p['featured']): ?><span class="inline-flex items-center gap-1 bg-soft text-[#C978A1] font-semibold px-2 py-0.5 rounded-md"><?=icon('star','w-3 h-3')?> Featured</span><?php endif; if($p['best_seller']): ?><span class="bg-soft text-ink font-medium px-2 py-0.5 rounded-md">Best Seller</span><?php endif; if($lowStock): ?><span class="bg-amber-50 border border-amber-200 text-amber-800 font-medium px-2 py-0.5 rounded-md">Only <?=(int)$p['stock_qty']?> left</span><?php endif ?></div><h3 class="font-display text-lg text-ink leading-snug"><?=e($p['name'])?></h3><p class="text-xs text-mute flex-1 mt-1 leading-5"><?=e($p['description'])?></p><div class="flex items-center justify-between gap-2 mt-4 pt-3 border-t border-line/60"><b class="text-[#C978A1] text-sm"><?=money($p['price'])?></b><?php if($inStock): ?><div class="flex items-center gap-1.5"><div class="inline-flex items-center rounded-xl border border-line bg-light p-0.5"><form method="post" action="cart.php"><?=csrf()?><input type="hidden" name="return" value="menu.php"><input type="hidden" name="act" value="dec"><input type="hidden" name="id" value="<?=$p['id']?>"><button class="h-7 w-7 inline-flex items-center justify-center rounded-lg hover:bg-white transition disabled:cursor-not-allowed disabled:opacity-35" aria-label="Decrease <?=e($p['name'])?> quantity" <?=$qty?'':'disabled'?>><?=icon('minus','w-3.5 h-3.5')?></button></form><span data-cart-qty="<?=$p['id']?>" class="w-6 text-center text-xs font-semibold"><?=$qty?></span><form method="post" action="cart.php"><?=csrf()?><input type="hidden" name="return" value="menu.php"><input type="hidden" name="act" value="inc"><input type="hidden" name="id" value="<?=$p['id']?>"><button class="h-7 w-7 inline-flex items-center justify-center rounded-lg hover:bg-white transition" aria-label="Increase <?=e($p['name'])?> quantity"><?=icon('plus','w-3.5 h-3.5')?></button></form></div><?php if(!empty($p['has_options'])): ?><button type="button" data-customize data-id="<?=$p['id']?>" data-name="<?=e($p['name'])?>" data-price="<?=(float)$p['price']?>" class="<?=BTN?> !px-3 !py-1.5 text-xs">Customize</button><?php else: ?><form method="post" action="cart.php"><?=csrf()?><input type="hidden" name="act" value="add"><input type="hidden" name="id" value="<?=$p['id']?>"><button class="<?=BTN?> !px-3 !py-1.5 text-xs">Add</button></form><?php endif ?></div><?php else: ?><span class="text-xs font-medium text-red-700 bg-red-50 px-2.5 py-1 rounded-lg">Sold out</span><?php endif ?></div></div></div><?php endforeach ?></div></section><?php endforeach ?></div>
+?><div data-reveal data-delay="<?=$delay?>" data-product-id="<?=$p['id']?>" data-menu-card data-search="<?=e($searchHay)?>" data-item-name="<?=e($p['name'])?>" data-item-cat="<?=e($name)?>" data-item-price="<?=e(money($p['price']))?>" class="<?=card('menu-card cafe-card-hover group overflow-hidden flex flex-col')?>"><div class="img-skeleton relative overflow-hidden h-48 bg-soft"><?=img($p,'w-full h-full object-cover editorial-img-zoom')?><?php if($activePromoObj): $photoDiscPrice=$activePromoObj['type']==='percent' ? max(0, round((float)$p['price'] * (1 - ((float)$activePromoObj['value']/100)), 2)) : max(0, round((float)$p['price'] - (float)$activePromoObj['value'], 2)); ?><span class="absolute left-2.5 top-2.5 z-10 inline-flex items-center gap-1 rounded-lg bg-[#C978A1] text-white px-2.5 py-1 text-[11px] font-bold shadow-md"><?=icon('tag','w-3 h-3')?> <?=e($couponBadgeShort)?></span><div class="absolute left-2.5 bottom-2.5 z-10 inline-flex items-baseline gap-1.5 rounded-xl bg-white/95 backdrop-blur-sm border border-line px-2.5 py-1 shadow-sm"><b class="text-xs font-bold text-[#C978A1]"><?=money($activePromoObj['type']==='percent'?$photoDiscPrice:(float)$p['price'])?></b><?php if($activePromoObj['type']==='percent'): ?><span class="text-[10px] text-mute line-through"><?=money($p['price'])?></span><?php else: ?><span class="text-[10px] font-semibold text-green-700"><?=e($couponBadgeShort)?> off</span><?php endif ?></div><?php endif ?><?php if($u): ?><form method="post" class="absolute right-2.5 top-2.5 z-10"><?=csrf()?><input type="hidden" name="act" value="toggle_fav"><input type="hidden" name="id" value="<?=$p['id']?>"><button aria-label="Toggle favorite <?=e($p['name'])?>" class="h-8 w-8 rounded-full bg-white/95 backdrop-blur border border-line/80 shadow-sm flex items-center justify-center transition hover:scale-105 <?=$isFav?'text-[#C978A1]':'text-mute hover:text-[#C978A1]'?>"><i data-lucide="heart" class="w-4 h-4 <?=$isFav?'fill-[#C978A1]':''?>" aria-hidden="true"></i></button></form><?php endif ?></div><div class="p-4 flex flex-col flex-1"><div class="flex gap-1.5 flex-wrap text-[10px] mb-1.5"><?php if($p['featured']): ?><span class="inline-flex items-center gap-1 bg-soft text-[#C978A1] font-semibold px-2 py-0.5 rounded-md"><?=icon('star','w-3 h-3')?> Featured</span><?php endif; if($p['best_seller']): ?><span class="bg-soft text-ink font-medium px-2 py-0.5 rounded-md">Best Seller</span><?php endif; if($lowStock): ?><span class="bg-amber-50 border border-amber-200 text-amber-800 font-medium px-2 py-0.5 rounded-md">Only <?=(int)$p['stock_qty']?> left</span><?php endif ?></div><h3 class="font-display text-lg text-ink leading-snug"><?=e($p['name'])?></h3><p class="text-xs text-mute flex-1 mt-1 leading-5"><?=e($p['description'])?></p><div class="flex items-center justify-between gap-2 mt-4 pt-3 border-t border-line/60"><?php if($activePromoObj && $activePromoObj['type']==='percent'): $discItemPrice=max(0, round((float)$p['price'] * (1 - ((float)$activePromoObj['value']/100)), 2)); ?><div class="flex flex-col leading-tight"><div class="flex items-center gap-1.5"><b class="text-[#C978A1] text-sm"><?=money($discItemPrice)?></b><span class="rounded bg-green-100 text-green-800 px-1.5 py-0.5 text-[10px] font-bold"><?=e($couponBadgeShort)?></span></div><span class="text-[11px] text-mute line-through"><?=money($p['price'])?></span></div><?php else: ?><b class="text-[#C978A1] text-sm"><?=money($p['price'])?></b><?php endif ?><?php if($inStock): ?><div class="flex items-center gap-1.5"><div class="inline-flex items-center rounded-xl border border-line bg-light p-0.5"><form method="post" action="cart.php"><?=csrf()?><input type="hidden" name="return" value="menu.php"><input type="hidden" name="act" value="dec"><input type="hidden" name="id" value="<?=$p['id']?>"><button class="h-7 w-7 inline-flex items-center justify-center rounded-lg hover:bg-white transition disabled:cursor-not-allowed disabled:opacity-35" aria-label="Decrease <?=e($p['name'])?> quantity" <?=$qty?'':'disabled'?>><?=icon('minus','w-3.5 h-3.5')?></button></form><span data-cart-qty="<?=$p['id']?>" class="w-6 text-center text-xs font-semibold"><?=$qty?></span><form method="post" action="cart.php"><?=csrf()?><input type="hidden" name="return" value="menu.php"><input type="hidden" name="act" value="inc"><input type="hidden" name="id" value="<?=$p['id']?>"><button class="h-7 w-7 inline-flex items-center justify-center rounded-lg hover:bg-white transition" aria-label="Increase <?=e($p['name'])?> quantity"><?=icon('plus','w-3.5 h-3.5')?></button></form></div><?php if(!empty($p['has_options'])): ?><button type="button" data-customize data-id="<?=$p['id']?>" data-name="<?=e($p['name'])?>" data-price="<?=(float)$p['price']?>" class="<?=BTN?> !px-3 !py-1.5 text-xs">Customize</button><?php else: ?><form method="post" action="cart.php"><?=csrf()?><input type="hidden" name="act" value="add"><input type="hidden" name="id" value="<?=$p['id']?>"><button class="<?=BTN?> !px-3 !py-1.5 text-xs">Add</button></form><?php endif ?></div><?php else: ?><span class="text-xs font-medium text-red-700 bg-red-50 px-2.5 py-1 rounded-lg">Sold out</span><?php endif ?></div></div></div><?php endforeach ?></div></section><?php endforeach ?></div>
 
 <!-- Floating Bottom Bag Bar -->
 <div id="floating-cart-bar" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 w-[92%] max-w-lg rounded-2xl bg-[#271E24] text-white px-4 py-3 shadow-2xl border border-white/10 flex items-center justify-between gap-3 transition-all <?=$cartCnt?'':'hidden'?>">
-  <div class="flex items-center gap-2.5 text-sm pl-1">
-    <span class="inline-flex h-7 min-w-7 items-center justify-center rounded-lg bg-brand text-ink font-bold text-xs px-1.5" data-cart-count><?=$cartCnt?></span>
-    <span class="font-medium">items in your bag</span>
+  <div class="flex items-center gap-2.5 text-sm pl-1 min-w-0">
+    <span class="inline-flex h-7 min-w-7 items-center justify-center rounded-lg bg-brand text-ink font-bold text-xs px-1.5 shrink-0" data-cart-count><?=$cartCnt?></span>
+    <span class="font-medium truncate">items in bag</span>
+    <?php if($activePromoObj): ?><span class="hidden sm:inline-flex items-center gap-1 rounded-lg bg-green-500/20 border border-green-400/40 text-green-200 px-2 py-0.5 text-[11px] font-semibold shrink-0"><?=e($activePromoObj['code'])?> · <?=e($couponBadgeShort)?></span><?php endif ?>
   </div>
   <div class="flex items-center gap-2">
     <a href="<?=BASE?>/cart.php" class="rounded-xl border border-white/20 px-3.5 py-1.5 text-xs font-semibold hover:bg-white/10 transition">View Bag</a>

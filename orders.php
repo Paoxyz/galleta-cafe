@@ -225,14 +225,16 @@ function show_order(array $o, array $items, array $flowBase, array $unusedKeys=[
         <button class="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-1.5 text-xs font-semibold hover:bg-soft transition"><?=icon('rotate-ccw','w-3.5 h-3.5 text-[#C978A1]')?> Order again</button>
       </form>
       <?php if($o['status']==='pending'): ?>
-      <form method="post" onsubmit="return confirm('Cancel this pending order?')">
-        <?=csrf()?>
-        <input type="hidden" name="act" value="cancel">
-        <input type="hidden" name="order_id" value="<?=$o['id']?>">
-        <input type="hidden" name="token" value="<?=e($tok)?>">
-        <?php if($isLookup): ?><input type="hidden" name="return_order" value="<?=e($o['order_no'])?>"><?php endif ?>
-        <button class="text-xs font-semibold text-red-700 hover:underline">Cancel order</button>
-      </form>
+      <button type="button"
+        data-open-cancel
+        data-order-id="<?=$o['id']?>"
+        data-order-no="<?=e($o['order_no'])?>"
+        data-order-total="<?=e(money($o['total']))?>"
+        data-order-token="<?=e($tok)?>"
+        data-return-order="<?=$isLookup?e($o['order_no']):''?>"
+        class="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50/70 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 transition">
+        <?=icon('x-circle','w-3.5 h-3.5')?> Cancel order
+      </button>
       <?php endif ?>
     </div>
     <div class="font-semibold text-right"><?=money($o['total'])?></div>
@@ -292,12 +294,106 @@ head('My Orders',true); ?>
     }
   endif; ?>
 </div>
+<!-- Cancel Order Confirmation Modal -->
+<div id="cancel-order-modal" class="modal-backdrop fixed inset-0 z-50 hidden items-center justify-center bg-[#271E24]/50 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-labelledby="cancel-modal-title">
+  <div class="modal-panel w-full max-w-md rounded-2xl bg-white border border-line p-6 editorial-shadow">
+    <div class="flex items-start justify-between gap-3 pb-4 border-b border-line/70">
+      <div class="flex items-center gap-3">
+        <span class="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-red-50 border border-red-200 text-red-600 shrink-0"><?=icon('alert-triangle','w-5 h-5')?></span>
+        <div>
+          <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-red-600">Cancel Pending Order</p>
+          <h2 id="cancel-modal-title" class="editorial-display text-2xl text-ink leading-tight mt-0.5">Cancel this order?</h2>
+        </div>
+      </div>
+      <button type="button" id="cancel-modal-close" class="rounded-lg p-1.5 text-mute hover:bg-soft hover:text-ink transition" aria-label="Close"><?=icon('x','w-4 h-4')?></button>
+    </div>
+
+    <div class="py-4 space-y-4">
+      <div class="rounded-xl bg-light border border-line/80 p-3.5 flex items-center justify-between text-sm">
+        <div>
+          <p class="text-[11px] uppercase tracking-wider text-mute">Order</p>
+          <b id="cm-order-no" class="text-ink">—</b>
+        </div>
+        <div class="text-right">
+          <p class="text-[11px] uppercase tracking-wider text-mute">Total</p>
+          <b id="cm-order-total" class="text-[#C978A1]">—</b>
+        </div>
+      </div>
+
+      <p class="text-xs leading-5 text-mute">This order hasn’t been started yet. Cancelling will immediately release your reserved drinks &amp; pastries back to the counter.</p>
+
+      <div>
+        <p class="text-xs font-semibold uppercase tracking-wider text-mute mb-2">Reason <span class="font-normal normal-case">(optional)</span></p>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <?php foreach(['Changed my mind','Ordered wrong item','Wait time too long','Duplicate order'] as $rLabel): ?>
+          <label class="opt-chip flex items-center gap-2 rounded-xl border border-line px-3 py-2 cursor-pointer hover:bg-soft transition">
+            <input type="radio" name="cancel_reason_choice" value="<?=e($rLabel)?>" class="accent-[#C978A1]">
+            <span><?=e($rLabel)?></span>
+          </label>
+          <?php endforeach ?>
+        </div>
+      </div>
+    </div>
+
+    <form id="cancel-order-form" method="post" data-overlay-title="Cancelling order…" data-overlay-sub="Restoring items to the counter." data-overlay-delay="380" class="flex items-center justify-end gap-2.5 pt-4 border-t border-line/70">
+      <?=csrf()?>
+      <input type="hidden" name="act" value="cancel">
+      <input type="hidden" name="order_id" id="cm-order-id" value="">
+      <input type="hidden" name="token" id="cm-order-token" value="">
+      <input type="hidden" name="return_order" id="cm-return-order" value="">
+      <button type="button" id="cancel-modal-keep" class="nav-action rounded-xl border border-line bg-white px-4 py-2.5 text-sm font-medium text-ink hover:bg-soft">Keep Order</button>
+      <button type="submit" class="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700 transition shadow-sm"><?=icon('x-circle','w-4 h-4')?> Yes, Cancel Order</button>
+    </form>
+  </div>
+</div>
+
 <script>
-// Refresh order status quietly every 20s only if user isn't typing in the lookup form
-setInterval(function(){
-  var a=document.activeElement;
-  if(a && (a.tagName==='INPUT'||a.tagName==='TEXTAREA')) return;
-  window.location.reload();
-}, 20000);
+(function(){
+  var modal=document.getElementById('cancel-order-modal');
+  if(modal && modal.parentElement !== document.body) document.body.appendChild(modal);
+  var noEl=document.getElementById('cm-order-no');
+  var totEl=document.getElementById('cm-order-total');
+  var idEl=document.getElementById('cm-order-id');
+  var tokEl=document.getElementById('cm-order-token');
+  var retEl=document.getElementById('cm-return-order');
+
+  function closeCancelModal(){
+    if(!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+    document.body.style.overflow='';
+  }
+
+  document.querySelectorAll('[data-open-cancel]').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      if(!modal) return;
+      noEl.textContent=btn.dataset.orderNo||'—';
+      totEl.textContent=btn.dataset.orderTotal||'—';
+      idEl.value=btn.dataset.orderId||'';
+      tokEl.value=btn.dataset.orderToken||'';
+      retEl.value=btn.dataset.returnOrder||'';
+      modal.querySelectorAll('input[name="cancel_reason_choice"]').forEach(function(r){ r.checked=false; });
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      document.body.style.overflow='hidden';
+      if(window.refreshCafeIcons) window.refreshCafeIcons();
+    });
+  });
+
+  var closeBtn=document.getElementById('cancel-modal-close');
+  var keepBtn=document.getElementById('cancel-modal-keep');
+  if(closeBtn) closeBtn.addEventListener('click', closeCancelModal);
+  if(keepBtn) keepBtn.addEventListener('click', closeCancelModal);
+  if(modal) modal.addEventListener('click',function(e){ if(e.target===modal) closeCancelModal(); });
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape' && modal && !modal.classList.contains('hidden')) closeCancelModal(); });
+
+  // Refresh order status quietly every 20s only if user isn't typing or viewing the cancel modal
+  setInterval(function(){
+    var a=document.activeElement;
+    if(a && (a.tagName==='INPUT'||a.tagName==='TEXTAREA')) return;
+    if(modal && !modal.classList.contains('hidden')) return;
+    window.location.reload();
+  }, 20000);
+})();
 </script>
 <?php foot();

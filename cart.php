@@ -114,6 +114,41 @@ head('Cart',true); ?>
 ?><article class="<?=card('p-3 sm:p-4 '.($soldOut?'opacity-60':''))?>"><div class="flex gap-3 sm:gap-4"><div class="h-24 w-24 shrink-0 overflow-hidden rounded-2xl sm:h-28 sm:w-28"><?=img($p,'h-full w-full object-cover')?></div><div class="min-w-0 flex-1"><div class="flex items-start justify-between gap-2"><div><h2 class="font-semibold leading-tight"><?=e($p['name'])?><?php if($soldOut): ?> <span class="text-xs font-normal text-red-700">(Sold out)</span><?php endif ?></h2><?php if($p['options']): ?><p class="mt-1 text-xs text-[#C978A1] font-medium"><?=e($p['options'])?></p><?php endif ?><p class="mt-1 text-sm text-mute"><?=money($p['unit_price'])?> each</p></div><form method="post" data-no-ajax="1"><?=csrf()?><input type="hidden" name="key" value="<?=e($p['key'])?>"><button name="act" value="del" aria-label="Remove <?=e($p['name'])?>" class="rounded-full px-2 py-1 text-lg leading-none text-mute hover:bg-soft hover:text-red-600">×</button></form></div><div class="mt-4 flex items-center justify-between gap-3"><div class="inline-flex items-center rounded-full border border-line bg-light p-1"><form method="post" data-no-ajax="1"><?=csrf()?><input type="hidden" name="key" value="<?=e($p['key'])?>"><button name="act" value="dec" class="h-8 w-8 rounded-full text-lg hover:bg-white" aria-label="Decrease quantity">−</button></form><span class="w-8 text-center text-sm font-semibold"><?=$p['qty']?></span><form method="post" data-no-ajax="1"><?=csrf()?><input type="hidden" name="key" value="<?=e($p['key'])?>"><button name="act" value="inc" class="h-8 w-8 rounded-full text-lg hover:bg-white" aria-label="Increase quantity" <?=$soldOut?'disabled':''?>>+</button></form></div><b class="text-lg text-[#C978A1]"><?=money($p['line_total'])?></b></div></div></div></article><?php endforeach ?>
 <form method="post" data-no-ajax="1" class="<?=card('p-4')?>"><?=csrf()?><input type="hidden" name="act" value="note"><label class="text-sm font-semibold" for="order-note">Special instructions <span class="font-normal text-mute">(optional)</span></label><textarea id="order-note" class="<?=INP?> mt-2 min-h-20 resize-y" name="note" maxlength="300" placeholder="Allergies, utensils, or anything our team should know…"><?=e($_SESSION['note']??'')?></textarea><button class="<?=BTN?> mt-3 !px-4 !py-2 text-sm">Save note</button></form>
 </div>
-<aside class="<?=card('p-5 sm:p-6')?> lg:sticky lg:top-24"><p class="text-xs font-semibold uppercase tracking-[.2em] text-mute">Order summary</p><div class="mt-4 flex justify-between text-sm text-mute"><span>Subtotal</span><span><?=money($sub)?></span></div><div class="my-4 border-t border-line"></div><div class="flex items-end justify-between gap-3"><span class="font-semibold">Total</span><b class="text-2xl text-[#C978A1]"><?=money($sub)?></b></div><p class="mt-2 text-xs leading-5 text-mute">Promo codes, taxes, and service charges are calculated at checkout.</p><a href="<?=BASE?>/checkout.php" class="<?=BTN?> mt-5 block w-full text-center">Continue to checkout</a></aside>
+<?php
+  $cartPromoCode=strtoupper(trim((string)($_SESSION['promo_code']??'')));
+  $cartPromoRes=$cartPromoCode!=='' ? find_valid_promo($cartPromoCode,$sub) : ['promo'=>null,'discount'=>0.0,'error'=>null];
+  $cartPromoDisc=(float)$cartPromoRes['discount'];
+  $cartPromoObj=$cartPromoRes['promo'];
+  $cartPromoBadge='';
+  if($cartPromoObj){
+    $vClean=rtrim(rtrim((string)$cartPromoObj['value'],'0'),'.');
+    $cartPromoBadge=$cartPromoObj['type']==='percent' ? '-'.$vClean.'%' : '-'.money($cartPromoObj['value']);
+  }
+  $cartEstTot=max(0.0, round($sub - $cartPromoDisc, 2));
+?>
+<aside class="<?=card('p-5 sm:p-6')?> lg:sticky lg:top-24">
+  <p class="eyebrow">Order Summary</p>
+  <div class="mt-4 space-y-2 text-sm">
+    <div class="flex justify-between text-mute"><span>Subtotal</span><span><?=money($sub)?></span></div>
+    <?php if($cartPromoDisc > 0): ?>
+    <div class="flex justify-between items-center text-green-700 font-medium">
+      <span class="inline-flex items-center gap-1.5">Coupon (<?=e($cartPromoCode)?>) <span class="rounded bg-green-100 text-green-800 px-1.5 py-0.5 text-[10px] font-bold"><?=e($cartPromoBadge)?></span></span>
+      <span>−<?=money($cartPromoDisc)?></span>
+    </div>
+    <?php elseif($cartPromoCode !== '' && !empty($cartPromoRes['error'])): ?>
+    <div class="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900"><?=e($cartPromoRes['error'])?></div>
+    <?php endif ?>
+  </div>
+  <div class="my-4 border-t border-line"></div>
+  <div class="flex items-end justify-between gap-3">
+    <span class="font-semibold">Estimated Total</span>
+    <div class="text-right">
+      <?php if($cartPromoDisc > 0): ?><div class="text-xs text-mute line-through"><?=money($sub)?></div><?php endif ?>
+      <b class="text-2xl text-[#C978A1]"><?=money($cartEstTot)?></b>
+    </div>
+  </div>
+  <p class="mt-2 text-xs leading-5 text-mute">Taxes, delivery fee, and loyalty points are finalized at checkout.</p>
+  <a href="<?=BASE?>/checkout.php" class="<?=BTN?> mt-5 block w-full text-center">Continue to checkout</a>
+</aside>
 </div>
 <?php endif; ?></div><?php foot();
