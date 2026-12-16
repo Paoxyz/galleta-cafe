@@ -39,6 +39,14 @@ $creators = [
     'badge' => 'Netlify Portfolio',
     'desc' => 'Full-stack web developer and UI/UX designer crafting modern web experiences.',
   ],
+  [
+    'name' => 'Gian Cody Salilig',
+    'role' => 'Co-Creator & Developer',
+    'initial' => 'G',
+    'url' => 'https://giancodysalilig.netlify.app/',
+    'badge' => 'Netlify Portfolio',
+    'desc' => 'Web developer building clean, responsive, and user-focused digital experiences.',
+  ],
 ];
 head('About & Creators'); ?>
 <div class="mx-auto max-w-6xl space-y-16">
@@ -87,7 +95,7 @@ head('About & Creators'); ?>
       <p class="text-sm text-mute max-w-sm">Visit each developer’s personal portfolio separately in a new tab.</p>
     </div>
 
-    <div class="grid sm:grid-cols-2 gap-6">
+    <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
       <?php foreach ($creators as $idx => $c): ?>
       <article data-reveal data-delay="<?=$idx * 80?>" class="<?=card('cafe-card-hover p-6 flex flex-col justify-between gap-6')?>">
         <div class="flex items-start gap-4">
