@@ -362,6 +362,7 @@ head('Home'); ?>
       <a href="https://paologarciapersonalportfolio.vercel.app/" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-3 py-1.5 font-medium text-ink hover:border-[#C978A1] hover:text-[#C978A1] transition">Paolo <?=icon('arrow-up-right','w-3 h-3')?></a>
       <a href="https://kevinsportfolio21.netlify.app" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-3 py-1.5 font-medium text-ink hover:border-[#C978A1] hover:text-[#C978A1] transition">Kevin <?=icon('arrow-up-right','w-3 h-3')?></a>
       <a href="https://fancy-rabanadas-fb03c8.netlify.app/" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-3 py-1.5 font-medium text-ink hover:border-[#C978A1] hover:text-[#C978A1] transition">Emir <?=icon('arrow-up-right','w-3 h-3')?></a>
+      <a href="https://manongongportfolioads.netlify.app/" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-3 py-1.5 font-medium text-ink hover:border-[#C978A1] hover:text-[#C978A1] transition">Clint <?=icon('arrow-up-right','w-3 h-3')?></a>
     </div>
   </div>
 </footer>
