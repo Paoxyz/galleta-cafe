@@ -25,7 +25,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if($act==='clock_out' && $activeShift){
     $closing=max(0.0,(float)($_POST['closing_cash']??0));
     $notes=substr(trim((string)($_POST['notes']??'')),0,255);
-    $cs=$d->prepare("SELECT COALESCE(SUM(total),0) FROM orders WHERE server_id=? AND payment_method='Cash' AND payment_status='paid' AND status<>'cancelled' AND created_at>=?");
+    $cs=$d->prepare("SELECT COALESCE(SUM(p.amount),0) FROM payments p JOIN orders o ON o.id=p.order_id WHERE COALESCE(p.collected_by, o.server_id)=? AND p.method='Cash' AND o.payment_status='paid' AND o.status<>'cancelled' AND p.paid_at>=?");
     $cs->execute([$me['id'],$activeShift['clock_in']]);
     $cashSales=round((float)$cs->fetchColumn(),2);
     $expected=round((float)$activeShift['opening_cash']+$cashSales,2);
@@ -42,7 +42,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 // Compute live X-reading for active shift
 $liveCashSales=0.0; $liveExpected=0.0;
 if($activeShift){
-  $cs=$d->prepare("SELECT COALESCE(SUM(total),0) FROM orders WHERE server_id=? AND payment_method='Cash' AND payment_status='paid' AND status<>'cancelled' AND created_at>=?");
+  $cs=$d->prepare("SELECT COALESCE(SUM(p.amount),0) FROM payments p JOIN orders o ON o.id=p.order_id WHERE COALESCE(p.collected_by, o.server_id)=? AND p.method='Cash' AND o.payment_status='paid' AND o.status<>'cancelled' AND p.paid_at>=?");
   $cs->execute([$me['id'],$activeShift['clock_in']]);
   $liveCashSales=round((float)$cs->fetchColumn(),2);
   $liveExpected=round((float)$activeShift['opening_cash']+$liveCashSales,2);

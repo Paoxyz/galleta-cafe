@@ -1,6 +1,6 @@
 # Environment & local secrets
 config/env.php
-vendor/
+/vendor/
 
 # Uploaded product images (keep folder & security .htaccess)
 assets/uploads/*

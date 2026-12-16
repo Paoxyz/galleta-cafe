@@ -129,11 +129,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         ->execute([$no,$token,$custId,$guestName,$type,$tableNo?:null,$deliveryAddr?:null,$deliveryFee,$pickupTime?:null,$sub,$promoApplied,$discount,$redeemPts,$svc,$tax,$total,$pm,$payRef?:null,substr($notes,0,300)]);
       $oid=(int)$pdo->lastInsertId();
 
-      $ins=$pdo->prepare('INSERT INTO order_items(order_id,product_id,product_name,options_text,options_json,ingredient_usage_json,price,qty) VALUES(?,?,?,?,?,?,?,?)');
+      $ins=$pdo->prepare('INSERT INTO order_items(order_id,product_id,product_name,options_text,options_json,ingredient_usage_json,price,unit_cost,qty) VALUES(?,?,?,?,?,?,?,?,?)');
       foreach($items as $idx=>$p){
         $optionsJson=$p['options_data']?json_encode($p['options_data'],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES):null;
         $usageJson=!empty($ingredientUsages[$idx])?json_encode($ingredientUsages[$idx]):null;
-        $ins->execute([$oid,$p['id'],$p['name'],$p['options']?:null,$optionsJson,$usageJson,$p['unit_price'],$p['qty']]);
+        $ins->execute([$oid,$p['id'],$p['name'],$p['options']?:null,$optionsJson,$usageJson,$p['unit_price'],$p['cost_price']??0,$p['qty']]);
       }
 
       $gatewayCheckout=null;
@@ -200,16 +200,16 @@ head('Checkout'); ?>
       <input class="<?=INP?> !py-2 text-sm uppercase" name="promo_code" value="<?=e($promoCode)?>" placeholder="Promo code (e.g. WELCOME10)">
       <button class="px-4 py-2 rounded-full border border-line text-sm font-medium hover:bg-soft shrink-0">Apply</button>
     </form>
-    <?php if($promoApplied): ?><p class="text-xs text-green-700">Applied <b><?=e($promoApplied)?></b> (−<?=money($discount)?>)</p><?php endif ?>
+    <?php if($promoApplied): ?><p class="text-xs text-green-700">Applied <b><?=e($promoApplied)?></b> (−<?=money($promoDiscount)?>)</p><?php endif ?>
     <div class="space-y-1 text-sm pt-1">
       <div class="flex justify-between"><span>Subtotal</span><span><?=money($sub)?></span></div>
       <?php if($promoDiscount>0): ?><div class="flex justify-between text-green-700"><span>Promo (<?=e($promoApplied)?>)</span><span>−<?=money($promoDiscount)?></span></div><?php endif ?>
-      <?php if($redeemPts>0): ?><div class="flex justify-between text-green-700"><span>Loyalty points (<?=$redeemPts?> pts)</span><span>−<?=money($redeemPts)?></span></div><?php endif ?>
-      <div class="flex justify-between"><span>Service charge</span><span><?=money($svc)?></span></div>
-      <div class="flex justify-between"><span>Tax</span><span><?=money($tax)?></span></div>
+      <div id="co-pts-row" class="<?=$redeemPts>0?'':'hidden'?> flex justify-between text-green-700"><span>Loyalty points (<span id="co-pts-used"><?=$redeemPts?></span> pts)</span><span id="co-pts-val">−<?=money($redeemPts)?></span></div>
+      <div class="flex justify-between"><span>Service charge</span><span id="co-svc-val"><?=money($svc)?></span></div>
+      <div class="flex justify-between"><span>Tax</span><span id="co-tax-val"><?=money($tax)?></span></div>
       <div id="co-del-row" class="<?=$defaultType==='delivery'?'':'hidden'?> flex justify-between"><span>Delivery fee</span><span><?=money($baseDeliveryFee)?></span></div>
       <div class="flex justify-between font-semibold text-base pt-2 border-t border-line"><span>Total</span><span id="co-total-val" class="text-[#C978A1]"><?=money($total)?></span></div>
-      <?php if($u && $pointsToEarn>0): ?><p class="text-xs text-[#C978A1] pt-1 flex items-center gap-1.5"><?=icon('sparkles','w-3.5 h-3.5')?> You’ll earn <b>+<?=$pointsToEarn?> pts</b> when paid.</p><?php endif ?>
+      <?php if($u && $pointsToEarn>0): ?><p class="text-xs text-[#C978A1] pt-1 flex items-center gap-1.5"><?=icon('sparkles','w-3.5 h-3.5')?> You’ll earn <b id="co-earn-val">+<?=$pointsToEarn?> pts</b> when paid.</p><?php endif ?>
     </div>
   </div>
 
@@ -220,7 +220,7 @@ head('Checkout'); ?>
     <?php if($u && $maxRedeemable>0): ?>
     <div class="rounded-2xl bg-soft/80 border border-brand/40 p-3 text-sm">
       <label class="flex items-center justify-between gap-2 cursor-pointer">
-        <span><input type="checkbox" name="redeem_points" value="1" <?=$redeemPts>0?'checked':''?>> Use <b><?=$maxRedeemable?></b> loyalty points</span>
+        <span><input id="redeem-points-cb" type="checkbox" name="redeem_points" value="1" <?=$redeemPts>0?'checked':''?>> Use <b><?=$maxRedeemable?></b> loyalty points</span>
         <span class="text-xs font-semibold text-[#C978A1]">−<?=money($maxRedeemable)?></span>
       </label>
       <input type="hidden" name="points_to_use" value="<?=$maxRedeemable?>">
@@ -276,8 +276,11 @@ head('Checkout'); ?>
   var typeSel=document.getElementById('order-type'), tableWrap=document.getElementById('table-wrap');
   var addrWrap=document.getElementById('addr-wrap'), addrInp=document.getElementById('delivery-address');
   var delRow=document.getElementById('co-del-row'), totEl=document.getElementById('co-total-val'), btnEl=document.getElementById('co-submit-btn');
+  var ptsCb=document.getElementById('redeem-points-cb'), ptsRow=document.getElementById('co-pts-row'), ptsUsedEl=document.getElementById('co-pts-used'), ptsValEl=document.getElementById('co-pts-val');
+  var svcEl=document.getElementById('co-svc-val'), taxEl=document.getElementById('co-tax-val'), earnEl=document.getElementById('co-earn-val');
   var paySel=document.getElementById('pay-method'), gcashBox=document.getElementById('gcash-box');
-  var sym=<?=json_encode(currency_symbol())?>, baseTot=<?=json_encode(round($afterDiscount+$svc+$tax,2))?>, delFee=<?=json_encode($baseDeliveryFee)?>;
+  var sym=<?=json_encode(currency_symbol())?>, subVal=<?=json_encode($sub)?>, promoDisc=<?=json_encode($promoDiscount)?>, maxPts=<?=json_encode($maxRedeemable)?>;
+  var svcRate=<?=json_encode((float)setting('service_rate',0))?>, taxRate=<?=json_encode((float)setting('tax_rate',0))?>, delFee=<?=json_encode($baseDeliveryFee)?>;
   function sync(){
     var t=typeSel.value;
     tableWrap.classList.toggle('hidden', t!=='dine-in');
@@ -285,8 +288,18 @@ head('Checkout'); ?>
     if(addrWrap) addrWrap.classList.toggle('hidden', !isDel);
     if(addrInp) addrInp.required=isDel;
     if(delRow) delRow.classList.toggle('hidden', !isDel);
-    var grand=baseTot+(isDel?delFee:0);
+    var usePts=(ptsCb && ptsCb.checked) ? maxPts : 0;
+    if(ptsRow) ptsRow.classList.toggle('hidden', usePts<=0);
+    if(ptsUsedEl) ptsUsedEl.textContent=String(usePts);
+    if(ptsValEl) ptsValEl.textContent='−'+sym+usePts.toFixed(2);
+    var afterDisc=Math.max(0, Math.round((subVal - promoDisc - usePts)*100)/100);
+    var svc=Math.round(afterDisc*svcRate)/100;
+    var tax=Math.round((afterDisc+svc)*taxRate)/100;
+    var grand=Math.round((afterDisc+svc+tax+(isDel?delFee:0))*100)/100;
+    if(svcEl) svcEl.textContent=sym+svc.toFixed(2);
+    if(taxEl) taxEl.textContent=sym+tax.toFixed(2);
     if(totEl) totEl.textContent=sym+grand.toFixed(2);
+    if(earnEl) earnEl.textContent='+'+Math.floor(grand/20)+' pts';
     if(btnEl) btnEl.textContent='Confirm order · '+sym+grand.toFixed(2);
     var selected=paySel.options[paySel.selectedIndex];
     var online=!!selected&&selected.dataset.online==='1';
@@ -300,6 +313,7 @@ head('Checkout'); ?>
   }
   typeSel.addEventListener('change',sync);
   paySel.addEventListener('change',sync);
+  if(ptsCb) ptsCb.addEventListener('change',sync);
   sync();
 })();
 </script>

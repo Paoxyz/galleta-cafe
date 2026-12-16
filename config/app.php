@@ -367,6 +367,7 @@ function cart_load_items(bool $availableOnly = false): array {
       'name' => $p['name'],
       'image' => $p['image'],
       'base_price' => (float)$p['price'],
+      'cost_price' => (float)($p['cost_price'] ?? 0),
       'extra' => (float)$line['extra'],
       'unit_price' => $unitPrice,
       'qty' => $qty,
@@ -535,8 +536,10 @@ function record_order_paid(PDO $pdo, int $orderId, ?string $ref = null): bool {
   $finalRef = $ref !== null && trim($ref) !== '' ? substr(trim($ref), 0, 80) : ($o['payment_ref'] ?? null);
   $earned = (!empty($o['customer_id']) && (int)$o['points_earned'] === 0) ? max(0, (int)floor((float)$o['total'] / 20)) : (int)$o['points_earned'];
   $pdo->prepare("UPDATE orders SET payment_status='paid', payment_ref=COALESCE(?, payment_ref), points_earned=? WHERE id=?")->execute([$finalRef, $earned, $orderId]);
-  $pdo->prepare('INSERT INTO payments(order_id, method, reference_no, amount) VALUES(?,?,?,?)')
-    ->execute([$orderId, $o['payment_method'], $finalRef, $o['total']]);
+  $u = user();
+  $collectedBy = ($u && in_array($u['role'] ?? '', ['server', 'admin'], true)) ? (int)$u['id'] : null;
+  $pdo->prepare('INSERT INTO payments(order_id, method, reference_no, amount, collected_by) VALUES(?,?,?,?,?)')
+    ->execute([$orderId, $o['payment_method'], $finalRef, $o['total'], $collectedBy]);
   if (!empty($o['customer_id']) && $earned > 0 && (int)$o['points_earned'] === 0) {
     $pdo->prepare('UPDATE users SET loyalty_points = loyalty_points + ? WHERE id = ?')->execute([$earned, (int)$o['customer_id']]);
   }
