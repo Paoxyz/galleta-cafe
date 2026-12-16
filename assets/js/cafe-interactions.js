@@ -498,9 +498,230 @@
     });
   }
 
+  /* ------------------------------------------------------------------
+     3.14 Section Scroll Background Transition (Continuous Scrubbed GSAP)
+     Smoothly blends page background color as each section scrolls in
+     ------------------------------------------------------------------ */
+  function initSectionScrollBackground() {
+    var sections = Array.prototype.slice.call(document.querySelectorAll('[data-scroll-bg]'));
+    if (!sections.length) return;
+
+    // Ensure CSS transition does not fight GSAP per-frame interpolation
+    document.body.style.transition = '';
+    document.body.style.backgroundColor = sections[0].dataset.scrollBg || '#FFF8FB';
+
+    function setBg(color, immediate) {
+      if (!color) return;
+      if (window.gsap && !prefersReduced && !immediate) {
+        window.gsap.to(document.body, {
+          backgroundColor: color,
+          duration: 0.55,
+          ease: 'power2.out',
+          overwrite: 'auto'
+        });
+      } else {
+        document.body.style.backgroundColor = color;
+      }
+    }
+
+    if (window.gsap && window.ScrollTrigger && !prefersReduced) {
+      sections.forEach(function (section, idx) {
+        var nextBg = section.dataset.scrollBg;
+        var prevBg = idx > 0 ? sections[idx - 1].dataset.scrollBg : nextBg;
+        var isDark = section.dataset.scrollTheme === 'dark';
+
+        if (idx > 0 && prevBg && nextBg && prevBg !== nextBg) {
+          var blend = window.gsap.utils.interpolate(prevBg, nextBg);
+          window.ScrollTrigger.create({
+            trigger: section,
+            start: 'top 88%',
+            end: 'top 22%',
+            onUpdate: function (self) {
+              setBg(blend(self.progress), false);
+            },
+            onEnter: function () {
+              setBg(blend(0), false);
+            },
+            onLeave: function () {
+              setBg(nextBg, false);
+            },
+            onLeaveBack: function () {
+              setBg(prevBg, false);
+            }
+          });
+        }
+
+        if (isDark) {
+          window.ScrollTrigger.create({
+            trigger: section,
+            start: 'top 52%',
+            end: 'bottom 48%',
+            onEnter: function () { document.body.classList.add('is-scroll-dark'); },
+            onEnterBack: function () { document.body.classList.add('is-scroll-dark'); },
+            onLeave: function () { document.body.classList.remove('is-scroll-dark'); },
+            onLeaveBack: function () { document.body.classList.remove('is-scroll-dark'); }
+          });
+        }
+      });
+
+      window.addEventListener('load', function () {
+        if (window.ScrollTrigger) window.ScrollTrigger.refresh();
+      });
+    } else if ('IntersectionObserver' in window) {
+      document.body.style.transition = prefersReduced ? 'none' : 'background-color 0.85s cubic-bezier(0.22, 1, 0.36, 1)';
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            document.body.style.backgroundColor = entry.target.dataset.scrollBg || '#FFF8FB';
+            document.body.classList.toggle('is-scroll-dark', entry.target.dataset.scrollTheme === 'dark');
+          }
+        });
+      }, { rootMargin: '-40% 0px -40% 0px', threshold: 0 });
+      sections.forEach(function (s) { io.observe(s); });
+    }
+  }
+
+  /* ------------------------------------------------------------------
+     3.15 Fluid Gliding Top Navbar Underline (Hover + Cross-Page Glide)
+     ------------------------------------------------------------------ */
+  function initFluidNavIndicator() {
+    var nav = document.getElementById('site-nav');
+    if (!nav) return;
+    var links = Array.prototype.slice.call(nav.querySelectorAll('.nav-link'));
+    if (!links.length) return;
+
+    var STORAGE_KEY = 'galleta_nav_indicator';
+    var indicator = document.createElement('span');
+    indicator.className = 'nav-fluid-indicator';
+    indicator.setAttribute('aria-hidden', 'true');
+    nav.appendChild(indicator);
+    nav.classList.add('has-fluid-indicator');
+
+    var activeLink = nav.querySelector('.nav-link.is-active');
+
+    function measure(el) {
+      if (!el || nav.offsetParent === null) return null;
+      var navRect = nav.getBoundingClientRect();
+      var elRect = el.getBoundingClientRect();
+      var pad = Math.min(12, Math.floor(elRect.width * 0.16));
+      return {
+        x: Math.round((elRect.left - navRect.left) + nav.scrollLeft + pad),
+        w: Math.max(14, Math.round(elRect.width - pad * 2))
+      };
+    }
+
+    function moveTo(el, opts) {
+      opts = opts || {};
+      var m = measure(el);
+      if (!m) {
+        if (window.gsap && !opts.immediate) {
+          window.gsap.to(indicator, { opacity: 0, duration: 0.22, ease: 'power2.out', overwrite: 'auto' });
+        } else {
+          indicator.style.opacity = '0';
+        }
+        return;
+      }
+      if (opts.immediate || prefersReduced || !window.gsap) {
+        indicator.style.width = m.w + 'px';
+        indicator.style.transform = 'translate3d(' + m.x + 'px, 0, 0)';
+        indicator.style.opacity = '1';
+        if (window.gsap) window.gsap.set(indicator, { x: m.x, width: m.w, opacity: 1 });
+        return;
+      }
+      window.gsap.to(indicator, {
+        x: m.x,
+        width: m.w,
+        opacity: 1,
+        duration: opts.duration || 0.38,
+        ease: opts.ease || 'power3.out',
+        overwrite: 'auto'
+      });
+    }
+
+    function saveCurrentState(fallbackEl) {
+      try {
+        var x, w;
+        if (window.gsap && parseFloat(getComputedStyle(indicator).opacity || '0') > 0.05) {
+          x = Number(window.gsap.getProperty(indicator, 'x')) || 0;
+          w = Number(window.gsap.getProperty(indicator, 'width')) || 0;
+        } else {
+          var m = measure(fallbackEl || activeLink);
+          if (!m) return;
+          x = m.x;
+          w = m.w;
+        }
+        if (w > 0) {
+          sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ x: x, w: w, ts: Date.now() }));
+        }
+      } catch (e) {}
+    }
+
+    // Initial placement: glide smoothly from previous page's navbar position if available
+    var prev = null;
+    try {
+      var raw = sessionStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && (Date.now() - (parsed.ts || 0)) < 10000 && typeof parsed.x === 'number' && typeof parsed.w === 'number') {
+          prev = parsed;
+        }
+        sessionStorage.removeItem(STORAGE_KEY);
+      }
+    } catch (e) {}
+
+    if (prev && activeLink && window.gsap && !prefersReduced && nav.offsetParent !== null) {
+      window.gsap.set(indicator, { x: prev.x, width: prev.w, opacity: 1 });
+      requestAnimationFrame(function () {
+        moveTo(activeLink, { duration: 0.52, ease: 'power3.out' });
+      });
+    } else if (activeLink) {
+      moveTo(activeLink, { immediate: true });
+    }
+
+    // Fluid hover tracking across navbar items
+    links.forEach(function (link) {
+      link.addEventListener('pointerenter', function () {
+        moveTo(link, { duration: 0.36, ease: 'power3.out' });
+      });
+      link.addEventListener('focus', function () {
+        moveTo(link, { duration: 0.34, ease: 'power3.out' });
+      });
+      link.addEventListener('click', function () {
+        saveCurrentState(activeLink || link);
+        moveTo(link, { duration: 0.28, ease: 'power2.out' });
+      });
+    });
+
+    nav.addEventListener('pointerleave', function () {
+      if (activeLink) {
+        moveTo(activeLink, { duration: 0.44, ease: 'power3.out' });
+      } else if (window.gsap && !prefersReduced) {
+        window.gsap.to(indicator, { opacity: 0, duration: 0.24, ease: 'power2.out', overwrite: 'auto' });
+      } else {
+        indicator.style.opacity = '0';
+      }
+    });
+
+    // Keep aligned on resize and font load
+    var resizeTimer = null;
+    window.addEventListener('resize', function () {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function () {
+        if (activeLink) moveTo(activeLink, { immediate: true });
+      }, 90);
+    });
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(function () {
+        if (activeLink) moveTo(activeLink, prev ? { duration: 0.42, ease: 'power3.out' } : { immediate: true });
+      });
+    }
+  }
+
   function boot() {
     initMotionEngine();
     initSmoothButtonTransitions();
+    initFluidNavIndicator();
+    initSectionScrollBackground();
     initTilt();
     initTextSwap();
     initErrorShake();

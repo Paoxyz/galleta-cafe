@@ -71,7 +71,7 @@ function head($title,$minimal=false){
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="<?=$b?>/assets/vendor/tailwindcss.js"></script>
 <script>if(window.tailwind){tailwind.config={theme:{extend:{colors:{brand:'#EFA1C4',soft:'#FCEAF2',light:'#FFF8FB',ink:'#271E24',mute:'#7B6D75',line:'#F2D5E3'}}}};}</script>
-<link rel="stylesheet" href="<?=$b?>/assets/css/cafe-ui.css?v=8">
+<link rel="stylesheet" href="<?=$b?>/assets/css/cafe-ui.css?v=11">
 <script>
 (function(){
   try{
@@ -95,7 +95,7 @@ function head($title,$minimal=false){
 <script src="<?=$b?>/assets/vendor/Flip.min.js" defer></script>
 <script src="<?=$b?>/assets/vendor/lenis.min.js" defer></script>
 <script src="<?=$b?>/assets/js/image-explode.js?v=2" defer></script>
-<script src="<?=$b?>/assets/js/cafe-interactions.js?v=3" defer></script>
+<script src="<?=$b?>/assets/js/cafe-interactions.js?v=6" defer></script>
 </head>
 <body class="bg-light text-ink min-h-screen overflow-x-hidden selection:bg-soft selection:text-ink">
 

@@ -35,7 +35,7 @@ function home_image($p,$fallback,$class,$alt,$loading='lazy'){
 head('Home'); ?>
 
 <!-- B. Dominant Editorial Hero Section -->
-<section class="pt-4 pb-20 sm:pt-10 sm:pb-28">
+<section data-scroll-bg="#FFF8FB" class="pt-4 pb-20 sm:pt-10 sm:pb-28">
   <div class="grid items-center gap-12 lg:grid-cols-[1.04fr_.96fr] lg:gap-16">
     <div class="max-w-xl">
       <p class="eyebrow mb-5 flex items-center gap-2.5" data-text-reveal>
@@ -121,7 +121,7 @@ head('Home'); ?>
 </section>
 
 <!-- C1. Alternating Editorial Section 1: Image Left, Text Right -->
-<section class="border-t border-line py-20 sm:py-28">
+<section data-scroll-bg="#FCEAF2" class="border-t border-line py-20 sm:py-28">
   <div class="grid items-center gap-12 lg:grid-cols-[.96fr_1.04fr] lg:gap-20">
     <div data-reveal>
       <div data-tilt data-tilt-max="4.5" class="rounded-2xl">
@@ -169,7 +169,7 @@ head('Home'); ?>
 </section>
 
 <!-- C2. Alternating Editorial Section 2: Text Left, Image Right -->
-<section id="story" class="border-t border-line py-20 sm:py-28">
+<section id="story" data-scroll-bg="#FFFFFF" class="border-t border-line py-20 sm:py-28">
   <div id="about" class="grid items-center gap-12 lg:grid-cols-[1.04fr_.96fr] lg:gap-20">
     <div class="order-2 max-w-lg lg:order-1">
       <p class="eyebrow" data-text-reveal>Our Story</p>
@@ -205,7 +205,7 @@ head('Home'); ?>
 </section>
 
 <!-- Signature Favorites (Clean Unboxed Editorial Grid) -->
-<section class="border-t border-line py-20 sm:py-24" id="favorites">
+<section data-scroll-bg="#FDF1F7" class="border-t border-line py-20 sm:py-24" id="favorites">
   <div class="mb-12 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
     <div>
       <p class="eyebrow" data-text-reveal>From Our Counter</p>
@@ -267,7 +267,7 @@ head('Home'); ?>
 </section>
 
 <!-- D. Edge-to-Edge Real-World Featured Gallery -->
-<section id="gallery" class="border-t border-line py-20 sm:py-24">
+<section id="gallery" data-scroll-bg="#271E24" data-scroll-theme="dark" class="border-t border-line py-20 sm:py-24">
   <div class="mb-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
     <div>
       <p class="eyebrow" data-text-reveal>Captured Moments</p>
@@ -292,7 +292,7 @@ head('Home'); ?>
 </section>
 
 <!-- Three Editorial Pillars -->
-<section class="grid gap-8 border-y border-line py-14 sm:grid-cols-3 sm:gap-12">
+<section data-scroll-bg="#FCEAF2" class="grid gap-8 border-y border-line py-14 sm:grid-cols-3 sm:gap-12">
   <div data-reveal>
     <div class="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-soft text-[#C978A1]"><?=icon('coffee','w-5 h-5')?></div>
     <h3 class="font-display text-xl text-ink">Freshly Brewed</h3>
@@ -311,7 +311,7 @@ head('Home'); ?>
 </section>
 
 <!-- Editorial Call-to-Action -->
-<section data-reveal class="my-20 rounded-2xl bg-soft/75 border border-line px-6 py-16 text-center sm:px-12 sm:py-20">
+<section data-reveal data-scroll-bg="#FFF8FB" class="my-20 rounded-2xl bg-soft/75 border border-line px-6 py-16 text-center sm:px-12 sm:py-20">
   <p class="eyebrow">Your Next Café Moment</p>
   <h2 class="editorial-display mt-3 text-4xl text-ink sm:text-5xl">Your next favorite cup is waiting.</h2>
   <p class="mx-auto mt-4 max-w-md text-sm sm:text-base leading-7 text-mute">Browse our handcrafted drinks and freshly baked pastries, customize to your taste, and order in seconds.</p>
@@ -323,7 +323,7 @@ head('Home'); ?>
 </section>
 
 <!-- E. Complete Editorial Footer -->
-<footer id="contact" class="border-t border-line pt-12 pb-6 text-sm text-mute">
+<footer id="contact" data-scroll-bg="#FFF8FB" class="border-t border-line pt-12 pb-6 text-sm text-mute">
   <div class="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
     <div>
       <div class="flex items-center gap-2.5 text-ink">
