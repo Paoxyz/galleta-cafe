@@ -16,11 +16,11 @@ $ticketUrl=BASE.'/ticket.php?order='.rawurlencode($orderNo).($token!==''?'&token
 head('Payment status'); ?>
 <section class="<?=card('mx-auto max-w-xl p-6 sm:p-8 text-center')?>">
   <?php if($order['payment_status']==='paid'): ?>
-    <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-green-100 text-2xl text-green-700" aria-hidden="true">✓</div>
+    <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-green-50 border border-green-200 text-green-700"><?=icon('check','w-6 h-6')?></div>
     <h1 class="font-display text-2xl font-semibold">Payment confirmed</h1>
     <p class="mt-2 text-sm text-mute">Your payment for order <b><?=e($orderNo)?></b> has been confirmed.</p>
   <?php else: ?>
-    <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-2xl text-amber-800" aria-hidden="true">…</div>
+    <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 border border-amber-200 text-amber-700"><?=icon('clock','w-6 h-6')?></div>
     <h1 class="font-display text-2xl font-semibold"><?=isset($_GET['cancel'])?'Payment not completed':'Confirming your payment'?></h1>
     <p class="mt-2 text-sm leading-6 text-mute"><?=isset($_GET['cancel'])?'You left checkout before completing payment. Your order remains unpaid.':'PayMongo is confirming your payment. The order status will update automatically when the signed payment notification arrives.'?></p>
     <p class="mt-3 text-xs text-mute">Order <b><?=e($orderNo)?></b> · <?=money($order['total'])?></p>

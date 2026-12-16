@@ -95,7 +95,7 @@ head('My Shift & Drawer'); ?>
       <input type="date" name="date" value="<?=e($day)?>" class="<?=INP?> !py-1.5 text-sm w-auto">
       <button class="<?=BTN?> !py-1.5 !px-4 text-sm">View</button>
     </form>
-    <button type="button" onclick="window.print()" class="nav-action rounded-full border border-line bg-white px-4 py-1.5 text-sm hover:bg-soft">🖨 Print Z-Report</button>
+    <button type="button" onclick="window.print()" class="nav-action inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-4 py-1.5 text-sm hover:bg-soft"><?=icon('printer','w-4 h-4 text-[#C978A1]')?> Print Z-Report</button>
   </div>
 </div>
 
@@ -114,7 +114,7 @@ head('My Shift & Drawer'); ?>
       <label class="text-xs font-medium">Opening petty cash (<?=e(currency_symbol())?>)
         <input name="opening_cash" type="number" step="0.01" min="0" value="2000" class="<?=INP?> !py-2 mt-1 text-sm w-40">
       </label>
-      <button class="<?=BTN?> !py-2.5 text-sm">🟢 Clock In & Open Drawer</button>
+      <button class="<?=BTN?> !py-2.5 text-sm"><?=icon('play','w-4 h-4')?> Clock In &amp; Open Drawer</button>
     </div>
   </form>
   <?php else:
@@ -143,7 +143,7 @@ head('My Shift & Drawer'); ?>
       <label class="text-xs font-medium">Shift notes <span class="text-mute">(optional)</span>
         <input name="notes" placeholder="Cash drops, petty cash receipts, handoff notes…" class="<?=INP?> !py-2 mt-1 text-sm">
       </label>
-      <button onclick="return confirm('Close drawer and clock out now?')" class="rounded-full bg-red-600 text-white px-5 py-2.5 text-sm font-semibold hover:bg-red-700 transition">🔴 Clock Out & Close Drawer</button>
+      <button onclick="return confirm('Close drawer and clock out now?')" class="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 text-white px-5 py-2.5 text-sm font-semibold hover:bg-red-700 transition"><?=icon('square','w-3.5 h-3.5')?> Clock Out &amp; Close Drawer</button>
     </div>
   </form>
   <?php endif ?>

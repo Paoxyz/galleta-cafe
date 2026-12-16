@@ -22,7 +22,7 @@ head('Table QR Codes'); ?>
     <h1 class="font-display text-3xl font-semibold mt-0.5">Table QR codes</h1>
     <p class="text-sm text-mute mt-1">Generated locally (works 100% offline). Scanning opens the menu with the table pre-filled.</p>
   </div>
-  <button type="button" onclick="window.print()" class="<?=BTN?>">🖨 Print QR cards</button>
+  <button type="button" onclick="window.print()" class="<?=BTN?>"><?=icon('printer','w-4 h-4')?> Print QR cards</button>
 </div>
 
 <form method="get" class="no-print <?=card('p-4 mb-5 grid gap-3 sm:grid-cols-[1fr_9rem_7rem_auto] items-end')?>">

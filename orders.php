@@ -184,12 +184,12 @@ function show_order(array $o, array $items, array $flowBase, array $unusedKeys=[
   </div>
   <div class="text-xs text-mute mt-2">
     <?=date('M j, g:i A',strtotime($o['created_at']))?> · <?=e($o['order_type'])?> · <?=e($o['payment_method'])?> (<?=e($o['payment_status'])?>)
-    <?php if(!empty($o['pickup_time'])): ?> · 🕒 <?=e($o['pickup_time'])?><?php endif ?>
+    <?php if(!empty($o['pickup_time'])): ?> · <span class="inline-flex items-center gap-1"><?=icon('clock','w-3.5 h-3.5 text-[#C978A1]')?> <?=e($o['pickup_time'])?></span><?php endif ?>
     <?php if(!empty($o['payment_ref'])): ?> · Ref: <?=e($o['payment_ref'])?><?php endif ?>
   </div>
   <?php if(!empty($o['delivery_address'])): ?>
-  <div class="text-xs bg-sky-50 border border-sky-200 text-sky-900 rounded-xl px-3 py-2 mt-2">
-    🛵 <b>Delivery:</b> <?=e($o['delivery_address'])?><?php if(!empty($o['rider_name'])): ?> · Rider: <b><?=e($o['rider_name'])?></b><?php endif ?>
+  <div class="text-xs bg-sky-50 border border-sky-200 text-sky-900 rounded-xl px-3 py-2 mt-2 flex items-center gap-2">
+    <?=icon('bike','w-4 h-4 text-sky-700')?> <span><b>Delivery:</b> <?=e($o['delivery_address'])?><?php if(!empty($o['rider_name'])): ?> · Rider: <b><?=e($o['rider_name'])?></b><?php endif ?></span>
   </div>
   <?php endif ?>
   <?php if($step!==false): ?>
@@ -222,7 +222,7 @@ function show_order(array $o, array $items, array $flowBase, array $unusedKeys=[
         <input type="hidden" name="act" value="reorder">
         <input type="hidden" name="order_id" value="<?=$o['id']?>">
         <input type="hidden" name="token" value="<?=e($tok)?>">
-        <button class="rounded-full border border-line bg-white px-3 py-1 text-xs font-semibold hover:bg-soft transition">↻ Order again</button>
+        <button class="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-1.5 text-xs font-semibold hover:bg-soft transition"><?=icon('rotate-ccw','w-3.5 h-3.5 text-[#C978A1]')?> Order again</button>
       </form>
       <?php if($o['status']==='pending'): ?>
       <form method="post" onsubmit="return confirm('Cancel this pending order?')">

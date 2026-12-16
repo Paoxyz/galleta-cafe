@@ -175,13 +175,13 @@ head('Order Board'); ?>
     <span class="text-xs text-mute">Smart polling every 12s · won’t interrupt typing</span>
   </div>
   <div class="flex flex-wrap items-center gap-2">
-    <a href="<?=BASE?>/admin/pos.php" class="<?=BTN?> !px-3.5 !py-1.5 text-xs">+ Walk-in Order</a>
-    <a href="tables.php" class="nav-action rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium hover:bg-soft">🪑 Tables</a>
-    <a href="stock.php" class="nav-action rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium hover:bg-soft">📦 Quick Stock</a>
-    <a href="pickup.php" target="_blank" class="nav-action rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium hover:bg-soft">📺 Now Serving</a>
-    <a href="logs.php" class="nav-action rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium hover:bg-soft">📜 Logs</a>
-    <button type="button" id="sound-toggle" class="nav-action rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium hover:bg-soft">🔔 Sound: On</button>
-    <button type="button" onclick="window.location.reload()" class="nav-action rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium hover:bg-soft">↻ Refresh</button>
+    <a href="<?=BASE?>/admin/pos.php" class="<?=BTN?> !px-3.5 !py-1.5 text-xs"><?=icon('plus','w-3.5 h-3.5')?> Walk-in Order</a>
+    <a href="tables.php" class="nav-action inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-1.5 text-xs font-medium hover:bg-soft"><?=icon('utensils','w-3.5 h-3.5 text-[#C978A1]')?> Tables</a>
+    <a href="stock.php" class="nav-action inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-1.5 text-xs font-medium hover:bg-soft"><?=icon('package','w-3.5 h-3.5 text-[#C978A1]')?> Quick Stock</a>
+    <a href="pickup.php" target="_blank" class="nav-action inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-1.5 text-xs font-medium hover:bg-soft"><?=icon('tv','w-3.5 h-3.5 text-[#C978A1]')?> Now Serving</a>
+    <a href="logs.php" class="nav-action inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-1.5 text-xs font-medium hover:bg-soft"><?=icon('scroll-text','w-3.5 h-3.5 text-[#C978A1]')?> Logs</a>
+    <button type="button" id="sound-toggle" class="nav-action inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-1.5 text-xs font-medium hover:bg-soft">Sound: On</button>
+    <button type="button" onclick="window.location.reload()" class="nav-action inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-1.5 text-xs font-medium hover:bg-soft"><?=icon('refresh-cw','w-3.5 h-3.5 text-[#C978A1]')?> Refresh</button>
   </div>
 </div>
 
@@ -196,7 +196,7 @@ head('Order Board'); ?>
 
 <!-- Board Filter Bar -->
 <form method="get" class="<?=card('p-3 mb-4 flex flex-wrap items-center gap-2 text-xs')?>">
-  <input class="<?=INP?> !py-1.5 !px-3 text-xs sm:max-w-xs" name="q" value="<?=e($search)?>" placeholder="Search order #, nickname, table…">
+  <input data-clearable class="<?=INP?> !py-1.5 !px-3 text-xs sm:max-w-xs" name="q" value="<?=e($search)?>" placeholder="Search order #, nickname, table…">
   <select name="type" class="<?=INP?> !py-1.5 !px-3 text-xs w-auto">
     <option value="">All types</option>
     <option value="dine-in" <?=$filterType==='dine-in'?'selected':''?>>Dine-in</option>
@@ -210,8 +210,8 @@ head('Order Board'); ?>
   </select>
   <select name="station" class="<?=INP?> !py-1.5 !px-3 text-xs w-auto">
     <option value="">All stations</option>
-    <option value="barista" <?=$filterStation==='barista'?'selected':''?>>☕ Barista (Drinks)</option>
-    <option value="kitchen" <?=$filterStation==='kitchen'?'selected':''?>>🥐 Kitchen (Food)</option>
+    <option value="barista" <?=$filterStation==='barista'?'selected':''?>>Barista (Drinks)</option>
+    <option value="kitchen" <?=$filterStation==='kitchen'?'selected':''?>>Kitchen (Food)</option>
   </select>
   <button class="<?=BTN?> !py-1.5 !px-4 text-xs">Filter</button>
   <?php if($search||$filterType||$filterPay||$filterStation): ?><a href="board.php" class="text-mute underline ml-1">Reset</a><?php endif ?>
@@ -241,8 +241,8 @@ head('Order Board'); ?>
         <span class="truncate font-medium"><?=e(order_display_name($o))?> · <span class="text-xs font-normal text-mute"><?=e($o['order_type'])?><?php if(!empty($o['table_no'])): ?> (<?=e($o['table_no'])?>)<?php endif ?></span></span>
         <a href="<?=BASE?>/receipt.php?order=<?=rawurlencode($o['order_no'])?>" class="text-xs font-semibold text-[#C978A1] hover:underline shrink-0">Receipt</a>
       </div>
-      <?php if(!empty($o['pickup_time'])): ?><div class="mt-1 inline-block rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 text-[10px] font-semibold">🕒 <?=e($o['pickup_time'])?></div><?php endif ?>
-      <?php if(!empty($o['delivery_address'])): ?><p class="text-[11px] bg-sky-50 border border-sky-200 text-sky-900 rounded-xl p-2 mt-1.5">🛵 <?=e($o['delivery_address'])?><?php if(!empty($o['rider_name'])): ?><br><b>Rider:</b> <?=e($o['rider_name'])?><?php endif ?></p><?php endif ?>
+      <?php if(!empty($o['pickup_time'])): ?><div class="mt-1 inline-flex items-center gap-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 px-2 py-0.5 text-[10px] font-semibold"><?=icon('clock','w-3 h-3')?> <?=e($o['pickup_time'])?></div><?php endif ?>
+      <?php if(!empty($o['delivery_address'])): ?><p class="text-[11px] bg-sky-50 border border-sky-200 text-sky-900 rounded-xl p-2 mt-1.5 flex items-start gap-1.5"><?=icon('bike','w-3.5 h-3.5 mt-0.5')?><span><?=e($o['delivery_address'])?><?php if(!empty($o['rider_name'])): ?><br><b>Rider:</b> <?=e($o['rider_name'])?><?php endif ?></span></p><?php endif ?>
       <ul class="text-sm my-2 space-y-1">
         <?php foreach($orderItems as $x):
           $dim=($filterStation==='barista' && !(int)$x['is_drink']) || ($filterStation==='kitchen' && (int)$x['is_drink']);
@@ -253,7 +253,7 @@ head('Order Board'); ?>
         </li>
         <?php endforeach ?>
       </ul>
-      <?php if($cleanNotes!==''): ?><p class="text-xs bg-soft rounded-xl p-2 mb-2">📝 <?=e($cleanNotes)?></p><?php endif ?>
+      <?php if($cleanNotes!==''): ?><p class="text-xs bg-soft rounded-xl p-2 mb-2 flex items-start gap-1.5"><?=icon('sticky-note','w-3.5 h-3.5 text-[#C978A1] mt-0.5')?><span><?=e($cleanNotes)?></span></p><?php endif ?>
       <div class="text-xs text-mute mb-2 flex items-center justify-between gap-2">
         <span><b><?=money($o['total'])?></b> · <?=e($o['payment_method'])?></span>
         <span class="rounded-full px-2 py-0.5 font-medium <?=$o['payment_status']==='paid'?'bg-green-100 text-green-800':'bg-amber-100 text-amber-800'?>"><?=ucfirst(e($o['payment_status']))?></span>
@@ -269,7 +269,7 @@ head('Order Board'); ?>
         <?php elseif(empty($o['payment_ref'])): ?>
         <input name="payment_ref" class="<?=INP?> !py-1.5 !px-2.5 text-xs" placeholder="GCash/Card Ref # (optional)">
         <?php endif ?>
-        <button name="act" value="mark_paid" class="w-full rounded-full border border-green-300 bg-green-50 px-3 py-1.5 text-xs font-semibold text-green-800 hover:bg-green-100 transition">✓ Mark paid</button>
+        <button name="act" value="mark_paid" class="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-green-300 bg-green-50 px-3 py-1.5 text-xs font-semibold text-green-800 hover:bg-green-100 transition"><?=icon('check','w-3.5 h-3.5')?> Mark paid</button>
       </form>
       <?php endif ?>
 
@@ -279,7 +279,7 @@ head('Order Board'); ?>
         <input type="hidden" name="id" value="<?=$o['id']?>">
         <?php if($st==='ready' && $o['order_type']==='delivery'): ?>
         <input class="<?=INP?> !py-1.5 !px-2.5 text-xs" name="rider_name" placeholder="Rider name (optional)">
-        <button name="act" value="dispatch" class="<?=BTN?> w-full !py-2.5 text-sm">🛵 Dispatch Delivery</button>
+        <button name="act" value="dispatch" class="<?=BTN?> w-full !py-2.5 text-sm"><?=icon('bike','w-4 h-4')?> Dispatch Delivery</button>
         <?php else: ?>
         <button name="act" value="<?=$btn[$st][0]?>" class="<?=BTN?> w-full !py-2.5 text-sm"><?=$btn[$st][1]?></button>
         <?php endif ?>
@@ -309,7 +309,8 @@ head('Order Board'); ?>
   var soundOn=localStorage.getItem('galleta_sound')!=='off';
 
   function renderSoundBtn(){
-    soundBtn.textContent=soundOn ? '🔔 Sound: On' : '🔕 Sound: Muted';
+    soundBtn.innerHTML=(soundOn ? '<i data-lucide="bell" class="w-3.5 h-3.5 text-[#C978A1]"></i> Sound: On' : '<i data-lucide="bell-off" class="w-3.5 h-3.5 text-mute"></i> Sound: Muted');
+    if(window.refreshCafeIcons) window.refreshCafeIcons();
   }
   renderSoundBtn();
 

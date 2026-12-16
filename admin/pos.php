@@ -146,11 +146,11 @@ head('Take Order (POS)'); ?>
 <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
   <div>
     <h1 class="font-display text-2xl sm:text-3xl font-semibold">Take Order</h1>
-    <p class="text-xs text-mute">Tap any item to add · tap <b>⚙</b> on drinks to customize</p>
+    <p class="text-xs text-mute">Tap any item to add · tap the sliders icon on drinks to customize</p>
   </div>
   <div class="flex items-center gap-2 text-xs font-semibold">
-    <a href="<?=BASE?>/server/tables.php" class="nav-action rounded-full border border-line bg-white px-3.5 py-2 hover:bg-soft">🪑 Tables</a>
-    <a href="<?=BASE?>/server/board.php" class="nav-action rounded-full border border-line bg-white px-3.5 py-2 hover:bg-soft">📋 Order Board</a>
+    <a href="<?=BASE?>/server/tables.php" class="nav-action inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3.5 py-2 hover:bg-soft"><?=icon('utensils','w-3.5 h-3.5 text-[#C978A1]')?> Tables</a>
+    <a href="<?=BASE?>/server/board.php" class="nav-action inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3.5 py-2 hover:bg-soft"><?=icon('clipboard-list','w-3.5 h-3.5 text-[#C978A1]')?> Order Board</a>
   </div>
 </div>
 
@@ -159,8 +159,8 @@ head('Take Order (POS)'); ?>
   <div class="space-y-3">
     <div class="<?=card('p-3 space-y-2.5')?>">
       <div class="relative">
-        <input id="pos-search" class="<?=INP?> !py-2.5 !pl-10 text-sm" placeholder="Search drinks, pastries, meals…">
-        <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-mute text-sm">🔍</span>
+        <input id="pos-search" data-clearable class="<?=INP?> !py-2.5 !pl-10 text-sm" placeholder="Search drinks, pastries, meals…">
+        <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-mute"><?=icon('search','w-4 h-4')?></span>
       </div>
       <div class="flex gap-1.5 overflow-x-auto pb-0.5">
         <button type="button" data-pos-cat="0" class="pos-cat-btn pos-pill is-on rounded-full border border-line px-4 py-1.5 text-xs whitespace-nowrap">All</button>
@@ -177,7 +177,7 @@ head('Take Order (POS)'); ?>
           <?=img($p,'h-full w-full object-cover')?>
           <span data-pos-badge="<?=$p['id']?>" class="hidden absolute left-2 top-2 min-w-7 h-7 px-2 rounded-full bg-[#C978A1] text-white text-xs font-bold shadow flex items-center justify-center">0</span>
           <?php if(!empty($p['has_options'])): ?>
-          <button type="button" data-pos-opt="<?=$p['id']?>" title="Customize drink" class="absolute right-2 top-2 h-8 w-8 rounded-full bg-white/95 border border-line shadow text-xs font-bold text-ink hover:bg-brand flex items-center justify-center">⚙</button>
+          <button type="button" data-pos-opt="<?=$p['id']?>" title="Customize drink" class="absolute right-2 top-2 h-8 w-8 rounded-full bg-white/95 border border-line shadow text-ink hover:bg-brand flex items-center justify-center"><?=icon('sliders-horizontal','w-3.5 h-3.5')?></button>
           <?php endif ?>
         </div>
         <div class="p-3 flex-1 flex flex-col">
@@ -207,9 +207,9 @@ head('Take Order (POS)'); ?>
         <button type="button" id="pos-clear" class="text-xs font-semibold text-red-700 hover:underline">Clear all</button>
       </div>
       <div class="grid grid-cols-3 gap-1.5">
-        <button type="button" data-type-btn="dine-in" class="pos-pill is-on rounded-2xl border border-line py-2 text-xs">🪑 Dine-in</button>
-        <button type="button" data-type-btn="takeaway" class="pos-pill rounded-2xl border border-line bg-white py-2 text-xs hover:bg-soft">🛍 Takeaway</button>
-        <button type="button" data-type-btn="delivery" class="pos-pill rounded-2xl border border-line bg-white py-2 text-xs hover:bg-soft">🛵 Delivery</button>
+        <button type="button" data-type-btn="dine-in" class="pos-pill is-on inline-flex items-center justify-center gap-1.5 rounded-xl border border-line py-2 text-xs"><?=icon('utensils','w-3.5 h-3.5')?> Dine-in</button>
+        <button type="button" data-type-btn="takeaway" class="pos-pill inline-flex items-center justify-center gap-1.5 rounded-xl border border-line bg-white py-2 text-xs hover:bg-soft"><?=icon('shopping-bag','w-3.5 h-3.5')?> Takeaway</button>
+        <button type="button" data-type-btn="delivery" class="pos-pill inline-flex items-center justify-center gap-1.5 rounded-xl border border-line bg-white py-2 text-xs hover:bg-soft"><?=icon('bike','w-3.5 h-3.5')?> Delivery</button>
       </div>
       <div class="grid grid-cols-2 gap-2">
         <input name="nickname" value="Walk-in" placeholder="Customer name" class="<?=INP?> !py-2 text-sm" required>
@@ -259,9 +259,9 @@ head('Take Order (POS)'); ?>
       <span class="text-xs font-bold uppercase tracking-wider text-mute block">3. Payment</span>
       <div class="grid grid-cols-3 gap-1.5">
         <?php foreach($methods as $idx=>$m):
-          $icon=strtolower($m)==='cash'?'💵':(stripos($m,'gcash')!==false?'📱':'💳');
+          $iconName=strtolower($m)==='cash'?'banknote':(stripos($m,'gcash')!==false?'smartphone':'credit-card');
         ?>
-        <button type="button" data-pay-btn="<?=e($m)?>" class="pos-pill <?=$idx===0?'is-on':'bg-white hover:bg-soft'?> rounded-2xl border border-line py-2 text-xs"><?=$icon?> <?=e($m)?></button>
+        <button type="button" data-pay-btn="<?=e($m)?>" class="pos-pill <?=$idx===0?'is-on':'bg-white hover:bg-soft'?> inline-flex items-center justify-center gap-1.5 rounded-xl border border-line py-2 text-xs"><?=icon($iconName,'w-3.5 h-3.5')?> <?=e($m)?></button>
         <?php endforeach ?>
       </div>
 
@@ -313,7 +313,7 @@ head('Take Order (POS)'); ?>
 </div>
 
 <!-- Quick Drink Customization Modal for POS -->
-<div id="pos-opt-modal" class="modal-backdrop fixed inset-0 z-50 hidden items-center justify-center bg-[#352B32]/45 backdrop-blur-xs p-4">
+<div id="pos-opt-modal" class="modal-backdrop fixed inset-0 z-50 hidden items-center justify-center bg-[#271E24]/50 backdrop-blur-sm p-4">
   <div class="modal-panel w-full max-w-sm rounded-3xl bg-white border border-line p-5 shadow-2xl space-y-4">
     <div class="flex items-start justify-between">
       <div>
@@ -321,7 +321,7 @@ head('Take Order (POS)'); ?>
         <h3 id="pm-name" class="font-display text-xl font-semibold"></h3>
         <p id="pm-price" class="text-sm font-bold text-[#C978A1]"></p>
       </div>
-      <button type="button" id="pm-close" class="rounded-full p-1.5 text-mute hover:bg-soft">✕</button>
+      <button type="button" id="pm-close" class="rounded-lg p-1.5 text-mute hover:bg-soft" aria-label="Close"><?=icon('x','w-4 h-4')?></button>
     </div>
     <div class="space-y-3 text-sm">
       <div class="grid grid-cols-2 gap-2">
@@ -471,6 +471,7 @@ head('Take Order (POS)'); ?>
 
   // Grid item clicks & customize button
   var modal=document.getElementById('pos-opt-modal'), activeCard=null;
+  if(modal && modal.parentElement !== document.body) document.body.appendChild(modal);
   function updateModalPrice(){
     if(!activeCard) return;
     var ex=0;

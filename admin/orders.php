@@ -275,14 +275,14 @@ head('Orders'); ?>
   <?php if($status): ?><input type="hidden" name="status" value="<?=e($status)?>"><?php endif ?>
   <div class="flex flex-wrap gap-2 items-center">
     <div class="relative flex-1 min-w-[14rem]">
-      <input class="<?=INP?> !py-2 !pl-9 text-sm" name="q" value="<?=e($q)?>" placeholder="Search order #, customer, table, or ref…">
-      <span class="absolute left-3 top-1/2 -translate-y-1/2 text-mute text-xs">🔍</span>
+      <input data-clearable class="<?=INP?> !py-2 !pl-9 text-sm" name="q" value="<?=e($q)?>" placeholder="Search order #, customer, table, or ref…">
+      <span class="absolute left-3 top-1/2 -translate-y-1/2 text-mute"><?=icon('search','w-4 h-4')?></span>
     </div>
     <button class="<?=BTN?> !py-2 !px-5 text-sm">Search</button>
     <?php if($q||$status||$hasExtraFilters): ?><a href="orders.php" class="text-xs text-mute underline px-2">Reset</a><?php endif ?>
   </div>
   <details <?=$hasExtraFilters?'open':''?> class="text-xs">
-    <summary class="cursor-pointer font-semibold text-mute hover:text-ink list-none">⚙ More filters (payment, type, date range)</summary>
+    <summary class="cursor-pointer font-semibold text-mute hover:text-ink list-none inline-flex items-center gap-1.5"><?=icon('sliders-horizontal','w-3.5 h-3.5 text-[#C978A1]')?> More filters (payment, type, date range)</summary>
     <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5 mt-2.5 pt-2.5 border-t border-line/70">
       <label>Payment<select class="<?=INP?> !py-1.5 mt-1 text-xs" name="payment"><option value="">All payments</option><option value="unpaid" <?=$payment==='unpaid'?'selected':''?>>Unpaid</option><option value="paid" <?=$payment==='paid'?'selected':''?>>Paid</option><option value="refunded" <?=$payment==='refunded'?'selected':''?>>Refunded</option></select></label>
       <label>Type<select class="<?=INP?> !py-1.5 mt-1 text-xs" name="type"><option value="">All types</option><option value="dine-in" <?=$otype==='dine-in'?'selected':''?>>Dine-in</option><option value="takeaway" <?=$otype==='takeaway'?'selected':''?>>Takeaway</option><option value="delivery" <?=$otype==='delivery'?'selected':''?>>Delivery</option></select></label>
@@ -319,10 +319,10 @@ head('Orders'); ?>
         <td class="p-3.5 text-right whitespace-nowrap">
           <div class="inline-flex items-center gap-1.5">
             <?php if($o['payment_status']==='unpaid' && $o['status']!=='cancelled'): ?>
-            <form method="post" class="inline"><?=csrf()?><input type="hidden" name="order_id" value="<?=$o['id']?>"><input type="hidden" name="act" value="mark_paid"><button class="rounded-full bg-green-50 border border-green-300 px-2.5 py-1 text-xs font-semibold text-green-800 hover:bg-green-100">✓ Paid</button></form>
+            <form method="post" class="inline"><?=csrf()?><input type="hidden" name="order_id" value="<?=$o['id']?>"><input type="hidden" name="act" value="mark_paid"><button class="inline-flex items-center gap-1 rounded-lg bg-green-50 border border-green-300 px-2.5 py-1 text-xs font-semibold text-green-800 hover:bg-green-100"><?=icon('check','w-3 h-3')?> Paid</button></form>
             <?php endif ?>
-            <a class="rounded-full border border-line bg-white px-3 py-1 text-xs font-semibold hover:bg-soft" href="?view=<?=$o['id']?>">Manage</a>
-            <a class="rounded-full border border-line bg-white px-2.5 py-1 text-xs hover:bg-soft" title="Print receipt" href="<?=BASE?>/receipt.php?order=<?=rawurlencode($o['order_no'])?>">🖨</a>
+            <a class="rounded-lg border border-line bg-white px-3 py-1 text-xs font-semibold hover:bg-soft" href="?view=<?=$o['id']?>">Manage</a>
+            <a class="inline-flex items-center justify-center rounded-lg border border-line bg-white px-2.5 py-1 text-xs hover:bg-soft" title="Print receipt" href="<?=BASE?>/receipt.php?order=<?=rawurlencode($o['order_no'])?>"><?=icon('printer','w-3.5 h-3.5 text-[#C978A1]')?></a>
           </div>
         </td>
       </tr>

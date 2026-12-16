@@ -4,21 +4,21 @@
 function classify_log_entry(string $action): array {
   $a = strtolower($action);
   if (strpos($a, 'paid') !== false || strpos($a, 'refund') !== false) {
-    return ['key' => 'payments', 'label' => 'Payment', 'icon' => '💳', 'badge' => 'bg-green-100 text-green-800'];
+    return ['key' => 'payments', 'label' => 'Payment', 'icon' => 'credit-card', 'badge' => 'bg-green-50 text-green-800 border border-green-200'];
   }
   if (strpos($a, 'order') !== false || strpos($a, 'pos ') !== false || strpos($a, 'table ') !== false || strpos($a, 'assigned order') !== false) {
-    return ['key' => 'orders', 'label' => 'Order', 'icon' => '🧾', 'badge' => 'bg-soft text-[#C978A1]'];
+    return ['key' => 'orders', 'label' => 'Order', 'icon' => 'receipt', 'badge' => 'bg-soft text-[#C978A1] border border-line'];
   }
   if (strpos($a, 'stock') !== false || strpos($a, 'product') !== false || strpos($a, 'ingredient') !== false || strpos($a, 'availability') !== false || strpos($a, 'category') !== false) {
-    return ['key' => 'stock', 'label' => 'Menu/Stock', 'icon' => '📦', 'badge' => 'bg-amber-100 text-amber-800'];
+    return ['key' => 'stock', 'label' => 'Menu/Stock', 'icon' => 'package', 'badge' => 'bg-amber-50 text-amber-800 border border-amber-200'];
   }
   if (strpos($a, 'clocked') !== false || strpos($a, 'shift') !== false) {
-    return ['key' => 'shifts', 'label' => 'Shift', 'icon' => '🕒', 'badge' => 'bg-sky-100 text-sky-800'];
+    return ['key' => 'shifts', 'label' => 'Shift', 'icon' => 'clock', 'badge' => 'bg-sky-50 text-sky-800 border border-sky-200'];
   }
   if (strpos($a, 'login') !== false || strpos($a, 'logout') !== false || strpos($a, 'password') !== false || strpos($a, 'profile') !== false) {
-    return ['key' => 'auth', 'label' => 'Account', 'icon' => '🔐', 'badge' => 'bg-purple-100 text-purple-800'];
+    return ['key' => 'auth', 'label' => 'Account', 'icon' => 'shield', 'badge' => 'bg-purple-50 text-purple-800 border border-purple-200'];
   }
-  return ['key' => 'admin', 'label' => 'Admin', 'icon' => '⚙️', 'badge' => 'bg-stone-100 text-stone-700'];
+  return ['key' => 'admin', 'label' => 'Admin', 'icon' => 'settings', 'badge' => 'bg-stone-50 text-stone-700 border border-stone-200'];
 }
 
 function log_relative_time(string $ts): string {
@@ -134,14 +134,14 @@ function render_activity_logs_page(bool $isAdmin): void {
   )->fetchAll();
 
   $cats = [
-    '' => 'All events',
-    'orders' => '🧾 Orders & Tables',
-    'payments' => '💳 Payments',
-    'stock' => '📦 Menu & Stock',
-    'shifts' => '🕒 Shifts',
-    'auth' => '🔐 Accounts',
+    '' => ['All events', 'list'],
+    'orders' => ['Orders & Tables', 'receipt'],
+    'payments' => ['Payments', 'credit-card'],
+    'stock' => ['Menu & Stock', 'package'],
+    'shifts' => ['Shifts', 'clock'],
+    'auth' => ['Accounts', 'shield'],
   ];
-  if ($isAdmin) $cats['admin'] = '⚙️ Admin & Config';
+  if ($isAdmin) $cats['admin'] = ['Admin & Config', 'settings'];
 
   $baseUrl = $isAdmin ? 'activity.php' : 'logs.php';
   $exportQs = http_build_query(array_filter(['q' => $q, 'cat' => $cat, 'uid' => $uid ?: null, 'from' => $from, 'to' => $to, 'format' => 'csv']));
@@ -158,9 +158,9 @@ function render_activity_logs_page(bool $isAdmin): void {
       <?php if (!$isAdmin): ?>
       <a href="board.php" class="nav-action rounded-full border border-line bg-white px-4 py-2 hover:bg-soft">← Order Board</a>
       <?php endif ?>
-      <button type="button" onclick="window.location.reload()" class="nav-action rounded-full border border-line bg-white px-4 py-2 hover:bg-soft">↻ Refresh</button>
+      <button type="button" onclick="window.location.reload()" class="nav-action inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-4 py-2 hover:bg-soft"><?=icon('refresh-cw','w-3.5 h-3.5 text-[#C978A1]')?> Refresh</button>
       <?php if ($isAdmin): ?>
-      <a href="?<?=e($exportQs)?>" class="nav-action rounded-full border border-line bg-white px-4 py-2 hover:bg-soft">⬇ Export CSV</a>
+      <a href="?<?=e($exportQs)?>" class="nav-action inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-4 py-2 hover:bg-soft"><?=icon('download','w-3.5 h-3.5 text-[#C978A1]')?> Export CSV</a>
       <form method="post" onsubmit="return confirm('Delete activity logs older than 90 days?')"><?=csrf()?><input type="hidden" name="act" value="prune"><button class="nav-action rounded-full border border-red-200 bg-red-50 px-4 py-2 text-red-700 hover:bg-red-100">Prune 90d+</button></form>
       <?php endif ?>
     </div>
@@ -180,7 +180,7 @@ function render_activity_logs_page(bool $isAdmin): void {
       $pillUrl = $baseUrl.'?'.http_build_query(array_filter(['q' => $q, 'cat' => $ck, 'uid' => $uid ?: null, 'from' => $from, 'to' => $to]));
       $isOn = ($cat === $ck);
     ?>
-    <a href="<?=e($pillUrl)?>" class="rounded-full px-3.5 py-2 border whitespace-nowrap transition <?=$isOn?'bg-brand border-[#C978A1] font-bold text-ink':'bg-white border-line hover:bg-soft'?>"><?=$cl?></a>
+    <a href="<?=e($pillUrl)?>" class="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 border whitespace-nowrap transition <?=$isOn?'bg-brand border-[#C978A1] font-bold text-ink':'bg-white border-line hover:bg-soft'?>"><?=icon($cl[1],'w-3.5 h-3.5')?> <?=e($cl[0])?></a>
     <?php endforeach ?>
   </div>
 
@@ -188,7 +188,7 @@ function render_activity_logs_page(bool $isAdmin): void {
   <form method="get" class="<?=card('p-3.5 mb-5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-[1fr_11rem_9.5rem_9.5rem_auto] items-end')?>">
     <?php if ($cat !== ''): ?><input type="hidden" name="cat" value="<?=e($cat)?>"><?php endif ?>
     <label class="text-xs font-medium text-mute">Search
-      <input class="<?=INP?> !py-2 mt-1 text-sm text-ink" name="q" value="<?=e($q)?>" placeholder="Order #, action, staff name…">
+      <input data-clearable class="<?=INP?> !py-2 mt-1 text-sm text-ink" name="q" value="<?=e($q)?>" placeholder="Order #, action, staff name…">
     </label>
     <label class="text-xs font-medium text-mute">User
       <select name="uid" class="<?=INP?> !py-2 mt-1 text-sm text-ink">
@@ -229,7 +229,7 @@ function render_activity_logs_page(bool $isAdmin): void {
     ?>
     <div class="p-3.5 sm:px-5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 hover:bg-soft/30 transition-colors">
       <div class="flex items-center gap-3 min-w-0 flex-1">
-        <div class="h-9 w-9 rounded-2xl flex items-center justify-center text-base shrink-0 <?=$meta['badge']?>"><?=e($meta['icon'])?></div>
+        <div class="h-9 w-9 rounded-xl flex items-center justify-center shrink-0 <?=$meta['badge']?>"><?=icon($meta['icon'],'w-4 h-4')?></div>
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-1.5">
             <span class="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide <?=$meta['badge']?>"><?=e($meta['label'])?></span>

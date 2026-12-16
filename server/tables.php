@@ -87,22 +87,22 @@ head('Dine-in Tables'); ?>
     <p class="text-xs text-mute mt-0.5">Tap an available table to take an order, or manage active bills below.</p>
   </div>
   <div class="flex flex-wrap gap-2 text-xs font-semibold">
-    <a href="board.php" class="nav-action rounded-full border border-line bg-white px-4 py-2 hover:bg-soft">📋 Order Board</a>
+    <a href="board.php" class="nav-action inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-4 py-2 hover:bg-soft"><?=icon('clipboard-list','w-3.5 h-3.5 text-[#C978A1]')?> Order Board</a>
     <a href="<?=BASE?>/admin/pos.php" class="<?=BTN?> !px-4 !py-2 text-xs">+ Walk-in Order</a>
   </div>
 </div>
 
 <!-- Quick Status Filter Pills -->
 <div class="flex flex-wrap items-center gap-2 mb-5 text-xs">
-  <button type="button" data-tbl-filter="all" class="tbl-filter is-on rounded-full border border-line px-4 py-2">All (<?=$totalTables?>)</button>
-  <button type="button" data-tbl-filter="available" class="tbl-filter rounded-full border border-line bg-white px-4 py-2 hover:bg-soft">🟢 Available (<?=$availableCount?>)</button>
-  <button type="button" data-tbl-filter="occupied" class="tbl-filter rounded-full border border-line bg-white px-4 py-2 hover:bg-soft">🩷 Occupied (<?=$occupiedCount?>)</button>
-  <button type="button" data-tbl-filter="ready" class="tbl-filter rounded-full border border-line bg-white px-4 py-2 hover:bg-soft">🔔 Ready to Serve (<?=$readyTables?>)</button>
+  <button type="button" data-tbl-filter="all" class="tbl-filter is-on inline-flex items-center gap-1.5 rounded-xl border border-line px-4 py-2">All (<?=$totalTables?>)</button>
+  <button type="button" data-tbl-filter="available" class="tbl-filter inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-4 py-2 hover:bg-soft"><span class="h-2 w-2 rounded-full bg-emerald-500"></span> Available (<?=$availableCount?>)</button>
+  <button type="button" data-tbl-filter="occupied" class="tbl-filter inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-4 py-2 hover:bg-soft"><span class="h-2 w-2 rounded-full bg-[#C978A1]"></span> Occupied (<?=$occupiedCount?>)</button>
+  <button type="button" data-tbl-filter="ready" class="tbl-filter inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-4 py-2 hover:bg-soft"><?=icon('bell','w-3.5 h-3.5 text-[#C978A1]')?> Ready to Serve (<?=$readyTables?>)</button>
 </div>
 
 <?php if($unassigned): ?>
 <div class="mb-5 rounded-3xl border border-amber-200 bg-amber-50/90 p-4">
-  <h2 class="text-sm font-semibold text-amber-900 mb-2.5">⚠️ Dine-in orders needing a table (<?=count($unassigned)?>)</h2>
+  <h2 class="text-sm font-semibold text-amber-900 mb-2.5 flex items-center gap-1.5"><?=icon('alert-triangle','w-4 h-4 text-amber-700')?> Dine-in orders needing a table (<?=count($unassigned)?>)</h2>
   <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
     <?php foreach($unassigned as $uo): ?>
     <form method="post" class="rounded-2xl bg-white border border-amber-200 p-2.5 flex items-center justify-between gap-2 text-xs">
@@ -189,7 +189,7 @@ head('Dine-in Tables'); ?>
           <?php if($unpaidTotal>0): ?>
           <span class="rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-[11px] font-semibold">Unpaid <?=money($unpaidTotal)?></span>
           <?php else: ?>
-          <span class="rounded-full bg-green-100 text-green-800 px-2 py-0.5 text-[11px] font-semibold">Paid ✓</span>
+          <span class="inline-flex items-center gap-1 rounded-lg bg-green-50 border border-green-200 text-green-800 px-2 py-0.5 text-[11px] font-semibold"><?=icon('check','w-3 h-3')?> Paid</span>
           <?php endif ?>
         </div>
       </div>
@@ -203,12 +203,12 @@ head('Dine-in Tables'); ?>
     <div class="space-y-2">
       <div class="flex gap-1.5">
         <?php if($unpaidTotal>0): ?>
-        <form method="post" class="flex-1"><?=csrf()?><input type="hidden" name="table_no" value="<?=e($tn)?>"><button name="act" value="pay_table" class="w-full rounded-full bg-green-600 text-white py-2 text-xs font-semibold hover:bg-green-700 transition">✓ Mark Paid</button></form>
+        <form method="post" class="flex-1"><?=csrf()?><input type="hidden" name="table_no" value="<?=e($tn)?>"><button name="act" value="pay_table" class="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-green-600 text-white py-2 text-xs font-semibold hover:bg-green-700 transition"><?=icon('check','w-3.5 h-3.5')?> Mark Paid</button></form>
         <?php else: ?>
         <form method="post" class="flex-1" onsubmit="return confirm('Serve & clear <?=e($tn)?>?')"><?=csrf()?><input type="hidden" name="table_no" value="<?=e($tn)?>"><button name="act" value="clear_table" class="<?=BTN?> w-full !py-2 text-xs">Serve & Clear</button></form>
         <?php endif ?>
         <a href="<?=$posUrl?>" title="Add items" class="nav-action rounded-full border border-line bg-white px-3 py-2 text-xs font-semibold hover:bg-soft">+ Add</a>
-        <a href="<?=BASE?>/receipt.php?order=<?=rawurlencode($orders[0]['order_no'])?>" title="Print bill" class="nav-action rounded-full border border-line bg-white px-3 py-2 text-xs hover:bg-soft">🖨</a>
+        <a href="<?=BASE?>/receipt.php?order=<?=rawurlencode($orders[0]['order_no'])?>" title="Print bill" class="nav-action inline-flex items-center justify-center rounded-xl border border-line bg-white px-3 py-2 text-xs hover:bg-soft"><?=icon('printer','w-3.5 h-3.5 text-[#C978A1]')?></a>
       </div>
       <?php if($unpaidTotal>0): ?>
       <form method="post" onsubmit="return confirm('Mark paid, complete all orders, and clear <?=e($tn)?>?')"><?=csrf()?><input type="hidden" name="table_no" value="<?=e($tn)?>"><button name="act" value="clear_table" class="w-full text-[11px] text-mute hover:text-ink underline">Pay & Clear Table</button></form>

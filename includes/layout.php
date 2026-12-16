@@ -1,56 +1,44 @@
 <?php
 require_once __DIR__.'/../config/app.php';
 
-function cafe_mascot_svg(string $mood='happy', int $size=96, string $id=''): string {
-  $extraClass = $mood==='login' ? 'mascot-login' : '';
+function icon(string $name, string $class='w-4 h-4'): string {
+  return '<i data-lucide="'.e($name).'" class="inline-block shrink-0 '.e($class).'" aria-hidden="true"></i>';
+}
+
+function gooey_btn_inner(string $label, string $iconDefault='arrow-right', string $iconHover='sparkles'): string {
+  return '<span class="gooey-blobs" aria-hidden="true"><span class="gooey-blob"></span><span class="gooey-blob"></span><span class="gooey-blob"></span><span class="gooey-blob"></span></span>'
+    .'<span class="gooey-label"><span>'.e($label).'</span>'
+    .'<span class="icon-swap"><span class="icon-swap-default">'.icon($iconDefault,'w-4 h-4').'</span><span class="icon-swap-alt">'.icon($iconHover,'w-4 h-4').'</span></span>'
+    .'</span>';
+}
+
+// Preserved signature for backward compatibility; renders a clean editorial Lucide emblem
+function cafe_mascot_svg(string $mood='happy', int $size=56, string $id=''): string {
+  $map = [
+    'login'  => 'lock',
+    'signup' => 'user-plus',
+    'wave'   => 'log-out',
+    'sleepy' => 'coffee',
+    'happy'  => 'coffee',
+  ];
+  $iconName = $map[$mood] ?? 'coffee';
   $idAttr = $id ? ' id="'.e($id).'"' : '';
-  $mouth = match($mood) {
-    'wave' => '<path d="M51 69 Q60 76 69 69" stroke="#352B32" stroke-width="3" stroke-linecap="round" fill="none"/>',
-    'sleepy' => '<ellipse cx="60" cy="72" rx="4" ry="3" fill="#352B32"/>',
-    'signup' => '<path d="M50 67 Q60 78 70 67 Z" fill="#C978A1" stroke="#352B32" stroke-width="2.5" stroke-linejoin="round"/>',
-    default => '<path d="M52 68 Q60 75 68 68" stroke="#352B32" stroke-width="3" stroke-linecap="round" fill="none"/>',
-  };
-  $eyes = $mood==='sleepy'
-    ? '<path d="M44 60 Q48 64 52 60" stroke="#352B32" stroke-width="2.8" stroke-linecap="round" fill="none"/><path d="M68 60 Q72 64 76 60" stroke="#352B32" stroke-width="2.8" stroke-linecap="round" fill="none"/>'
-    : '<g class="mascot-blink"><circle cx="48" cy="59" r="3.6" fill="#352B32"/><circle cx="49.2" cy="57.8" r="1.2" fill="#fff"/><circle cx="72" cy="59" r="3.6" fill="#352B32"/><circle cx="73.2" cy="57.8" r="1.2" fill="#fff"/></g>';
-  $waveArm = $mood==='wave'
-    ? '<g class="mascot-wave"><path d="M88 64 Q103 54 102 42" stroke="#352B32" stroke-width="4" stroke-linecap="round" fill="none"/><circle cx="102" cy="40" r="5" fill="#FCEAF2" stroke="#352B32" stroke-width="2.6"/></g>'
-    : '<path d="M88 60 Q103 60 103 70 Q103 80 86 78" stroke="#352B32" stroke-width="4.5" stroke-linecap="round" fill="none"/>';
-  $hideHands = $mood==='login'
-    ? '<g class="mascot-hands"><ellipse cx="47" cy="59" rx="8" ry="6.5" fill="#FCEAF2" stroke="#352B32" stroke-width="2.6"/><ellipse cx="73" cy="59" rx="8" ry="6.5" fill="#FCEAF2" stroke="#352B32" stroke-width="2.6"/></g>'
-    : '';
-  return '<svg'.$idAttr.' class="inline-block '.$extraClass.'" width="'.$size.'" height="'.$size.'" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">'
-    .'<ellipse cx="60" cy="108" rx="28" ry="5.5" fill="#F2D5E3"/>'
-    .'<g class="sparkle-twinkle"><path d="M22 36 L24.5 41.5 L30 44 L24.5 46.5 L22 52 L19.5 46.5 L14 44 L19.5 41.5 Z" fill="#EFA1C4"/></g>'
-    .'<g class="sparkle-twinkle-delay"><path d="M98 24 L100 28 L104 30 L100 32 L98 36 L96 32 L92 30 L96 28 Z" fill="#F59E0B"/></g>'
-    .'<g class="mascot-bob">'
-      .'<path class="steam-puff-1" d="M46 28 Q42 20 47 13" stroke="#C978A1" stroke-width="3" stroke-linecap="round"/>'
-      .'<path class="steam-puff-2" d="M60 25 Q56 16 61 9" stroke="#EFA1C4" stroke-width="3.2" stroke-linecap="round"/>'
-      .'<path class="steam-puff-3" d="M74 28 Q70 20 75 13" stroke="#C978A1" stroke-width="3" stroke-linecap="round"/>'
-      .$waveArm
-      .'<path d="M32 42 L88 42 L82 95 Q81 101 74 101 L46 101 Q39 101 38 95 Z" fill="#FFFFFF" stroke="#352B32" stroke-width="3.5" stroke-linejoin="round"/>'
-      .'<path d="M35 55 L85 55 L82.5 82 L37.5 82 Z" fill="#FCEAF2"/>'
-      .'<rect x="27" y="34" width="66" height="11" rx="5.5" fill="#EFA1C4" stroke="#352B32" stroke-width="3.5"/>'
-      .'<path d="M34 34 Q42 25 53 29 Q60 22 68 29 Q79 25 86 34 Z" fill="#FFF8FB" stroke="#352B32" stroke-width="3" stroke-linejoin="round"/>'
-      .'<circle cx="40" cy="66" r="4.2" fill="#EFA1C4" opacity=".75"/>'
-      .'<circle cx="80" cy="66" r="4.2" fill="#EFA1C4" opacity=".75"/>'
-      .$eyes
-      .$mouth
-      .$hideHands
-    .'</g>'
-  .'</svg>';
+  $px = max(44, min(72, (int)round($size * 0.56)));
+  return '<div'.$idAttr.' class="inline-flex items-center justify-center rounded-2xl bg-soft border border-line text-[#C978A1]" style="width:'.$px.'px;height:'.$px.'px;">'
+    .icon($iconName, 'w-6 h-6')
+    .'</div>';
 }
 
 function head($title,$minimal=false){
   $u=user(); $f=flash(); $b=BASE;
   $cafeName=setting('cafe_name','Galleta Café');
-  $links=[['index.php','Home'],['menu.php','Menu'],['index.php#about','About Us'],['index.php#contact','Contact Us'],['orders.php','My Orders']];
-  if($u&&$u['role']!=='customer') $links=[];
+  $isCustomerOrGuest = (!$u || $u['role']==='customer');
+  $links=[];
   if($u&&$u['role']==='server'){
     $links[]=['server/board.php','Order Board'];
     $links[]=['server/tables.php','Tables'];
     $links[]=['admin/pos.php','Counter POS'];
-    $links[]=['server/stock.php','Quick Stock'];
+    $links[]=['server/stock.php','Stock'];
     $links[]=['server/pickup.php','Now Serving'];
     $links[]=['server/shift.php','My Shift'];
     $links[]=['server/logs.php','Logs'];
@@ -58,15 +46,15 @@ function head($title,$minimal=false){
   if($u&&$u['role']==='admin'){
     $links[]=['server/board.php','Order Board'];
     $links[]=['server/tables.php','Tables'];
-    $links[]=['admin/pos.php','Counter POS'];
+    $links[]=['admin/pos.php','POS'];
     $links[]=['admin/dashboard.php','Dashboard'];
     $links[]=['admin/orders.php','Orders'];
     $links[]=['admin/products.php','Products'];
     $links[]=['admin/ingredients.php','Ingredients'];
     $links[]=['admin/categories.php','Categories'];
     $links[]=['admin/promos.php','Promos'];
-    $links[]=['admin/tables.php','Table QRs'];
-    $links[]=['admin/employees.php','Employees'];
+    $links[]=['admin/tables.php','Tables QR'];
+    $links[]=['admin/employees.php','Staff'];
     $links[]=['admin/customers.php','Customers'];
     $links[]=['admin/reports.php','Reports'];
     $links[]=['admin/expenses.php','Expenses'];
@@ -78,45 +66,139 @@ function head($title,$minimal=false){
   $scriptPath=ltrim(str_replace($b,'',(string)($_SERVER['SCRIPT_NAME']??'')),'/');
 ?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?=e($title)?> · <?=e($cafeName)?></title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="<?=$b?>/assets/vendor/tailwindcss.js"></script>
-<script>if(window.tailwind){tailwind.config={theme:{extend:{colors:{brand:'#EFA1C4',soft:'#FCEAF2',light:'#FFF8FB',ink:'#352B32',mute:'#82747D',line:'#F2D5E3'}}}};}</script>
-<link rel="stylesheet" href="<?=$b?>/assets/css/cafe-ui.css?v=3">
+<script>if(window.tailwind){tailwind.config={theme:{extend:{colors:{brand:'#EFA1C4',soft:'#FCEAF2',light:'#FFF8FB',ink:'#271E24',mute:'#7B6D75',line:'#F2D5E3'}}}};}</script>
+<link rel="stylesheet" href="<?=$b?>/assets/css/cafe-ui.css?v=6">
+<script src="<?=$b?>/assets/vendor/lucide.min.js" defer></script>
+<script src="<?=$b?>/assets/js/image-explode.js?v=2" defer></script>
+<script src="<?=$b?>/assets/js/cafe-interactions.js?v=1" defer></script>
 </head>
-<body class="bg-light text-ink min-h-screen overflow-x-hidden">
+<body class="bg-light text-ink min-h-screen overflow-x-hidden selection:bg-soft selection:text-ink">
 
-<!-- Global Cartoony Transition & Loading Overlay -->
+<!-- SVG Gooey Filter for Pink Liquid Button Reveal -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <filter id="cafe-goo">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="8" result="blur" />
+      <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 19 -8" result="goo" />
+      <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+    </filter>
+  </defs>
+</svg>
+
+<!-- Minimalist Editorial Transition Overlay -->
 <div id="cafe-overlay" aria-hidden="true">
-  <div class="overlay-card text-center px-8 py-7 rounded-[2rem] bg-white/95 border-2 border-line shadow-2xl max-w-xs w-[90%]">
-    <div id="co-mood-happy" class="co-mood"><?=cafe_mascot_svg('happy',104)?></div>
-    <div id="co-mood-wave" class="co-mood hidden"><?=cafe_mascot_svg('wave',104)?></div>
-    <div id="co-mood-signup" class="co-mood hidden"><?=cafe_mascot_svg('signup',104)?></div>
-    <h2 id="co-title" class="font-display text-2xl font-semibold text-ink mt-1">Brewing…</h2>
-    <p id="co-sub" class="text-sm text-mute mt-1">Just a moment while we pour your page.</p>
-    <div class="overlay-dots mt-4"><span></span><span></span><span></span></div>
+  <div class="overlay-card text-center px-8 py-7 rounded-2xl bg-white border border-line editorial-shadow max-w-xs w-[90%]">
+    <div class="mx-auto mb-3 editorial-spinner"></div>
+    <h2 id="co-title" class="font-display text-2xl font-medium text-ink">Brewing…</h2>
+    <p id="co-sub" class="text-xs text-mute mt-1.5">Preparing your experience.</p>
   </div>
 </div>
 
-<header id="site-header" class="site-header bg-white/90 backdrop-blur-md border-b border-line/80 sticky top-0 z-30"><div class="max-w-6xl mx-auto px-3 sm:px-4 py-2.5 flex items-center gap-2 sm:gap-3 flex-wrap">
-<a href="<?=$b?>/index.php" class="group flex items-center gap-2.5 shrink-0"><img src="<?=$b?>/assets/images/logo/logo.jpg" class="h-10 w-10 sm:h-11 sm:w-11 rounded-full object-cover ring-2 ring-soft transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6" alt="<?=e($cafeName)?>"><span class="font-display text-lg font-semibold hidden sm:block tracking-tight"><?=e($cafeName)?></span></a>
-<?php if($minimal): ?>
-<a href="<?=$b?>/menu.php" class="nav-action ml-auto rounded-full border border-line bg-white px-4 py-2 text-sm hover:bg-soft">← Back to menu</a>
-<?php else: ?>
-<button id="nav-toggle" type="button" class="mobile-menu-button md:hidden ml-auto p-2 rounded-full border border-line hover:bg-soft" aria-label="Toggle navigation" aria-expanded="false"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-<nav id="site-nav" class="hidden md:flex order-3 md:order-none w-full md:w-auto gap-1 overflow-x-auto flex-1 min-w-0 text-sm"><?php foreach($links as $l): $isActive=(strpos($l[0],'#')===false && $scriptPath===$l[0]); ?><a class="nav-link <?=$isActive?'is-active':''?> px-2.5 sm:px-3 py-2 rounded-full whitespace-nowrap inline-flex items-center gap-1.5" href="<?=$b.'/'.$l[0]?>"><?=$l[1]?></a><?php endforeach ?></nav>
-<div class="text-sm flex items-center gap-1.5 sm:gap-2 shrink-0">
-<?php if(!$u || $u['role']==='customer'): ?>
-<a id="header-cart-btn" href="<?=$b?>/cart.php" aria-label="Shopping cart" class="nav-action cart-action relative inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-line bg-white hover:bg-soft"><svg class="h-5 w-5 text-[#C978A1]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 1.9-1.4L21 8H6M10 20h.01M18 20h.01"/></svg><span class="hidden sm:inline font-medium">Cart</span><span data-cart-count data-hide-zero="1" class="absolute -right-1 -top-2 inline-flex min-w-5 h-5 items-center justify-center rounded-full bg-[#C978A1] px-1 text-[11px] leading-none font-semibold text-white shadow-sm <?=$cartCount?'':'hidden'?>"><?=$cartCount?></span></a>
+<header id="site-header" class="site-header sticky top-0 z-30">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[4.5rem] flex items-center gap-3 sm:gap-5 flex-wrap">
+    <a href="<?=$b?>/index.php" class="group flex items-center gap-3 shrink-0">
+      <img src="<?=$b?>/assets/images/logo/logo.jpg" class="h-9 w-9 sm:h-10 sm:w-10 rounded-full object-cover ring-1 ring-line transition-transform duration-300 group-hover:scale-105" alt="<?=e($cafeName)?>">
+      <span class="font-display text-xl font-medium tracking-tight text-ink hidden sm:block"><?=e($cafeName)?></span>
+    </a>
+
+    <?php if($minimal): ?>
+    <a href="<?=$b?>/menu.php" class="nav-action ml-auto inline-flex items-center gap-2 rounded-xl border border-line bg-white px-4 py-2 text-sm font-medium text-ink hover:bg-soft"><?=icon('arrow-left','w-4 h-4 text-[#C978A1]')?> Back to menu</a>
+    <?php else: ?>
+    <button id="nav-toggle" type="button" class="mobile-menu-button md:hidden ml-auto p-2 rounded-xl border border-line bg-white hover:bg-soft text-ink" aria-label="Toggle navigation" aria-expanded="false"><?=icon('menu','w-5 h-5')?></button>
+
+    <nav id="site-nav" class="hidden md:flex order-3 md:order-none w-full md:w-auto items-center gap-1 flex-1 min-w-0 text-[13.5px] <?=$isCustomerOrGuest?'md:justify-center':'overflow-x-auto'?>">
+      <?php if($isCustomerOrGuest): ?>
+        <a class="nav-link <?=$scriptPath==='index.php'?'is-active':''?> px-3 py-2 rounded-lg whitespace-nowrap" href="<?=$b?>/index.php">Home</a>
+        <a class="nav-link <?=$scriptPath==='menu.php'?'is-active':''?> px-3 py-2 rounded-lg whitespace-nowrap" href="<?=$b?>/menu.php">Menu</a>
+
+        <!-- 3.10 Animated Dropdown Menu -->
+        <div class="cafe-dropdown" data-dropdown>
+          <button type="button" data-dropdown-btn aria-expanded="false" class="nav-link <?=$scriptPath==='about.php'?'is-active':''?> px-3 py-2 rounded-lg whitespace-nowrap inline-flex items-center gap-1.5">
+            <span>Explore</span>
+            <?=icon('chevron-down','w-3.5 h-3.5 text-[#C978A1] cafe-dropdown-chevron')?>
+          </button>
+          <div class="cafe-dropdown-menu left-0" role="menu">
+            <a role="menuitem" href="<?=$b?>/index.php#favorites" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-ink hover:bg-soft transition-colors"><?=icon('coffee','w-4 h-4 text-[#C978A1]')?> House Favorites</a>
+            <a role="menuitem" href="<?=$b?>/index.php#gallery" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-ink hover:bg-soft transition-colors"><?=icon('camera','w-4 h-4 text-[#C978A1]')?> Café Gallery</a>
+            <a role="menuitem" href="<?=$b?>/about.php" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-ink hover:bg-soft transition-colors"><?=icon('book-open','w-4 h-4 text-[#C978A1]')?> Our Story &amp; Creators</a>
+            <a role="menuitem" href="<?=$b?>/index.php#contact" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-ink hover:bg-soft transition-colors"><?=icon('map-pin','w-4 h-4 text-[#C978A1]')?> Hours &amp; Location</a>
+          </div>
+        </div>
+
+        <a class="nav-link <?=$scriptPath==='orders.php'?'is-active':''?> px-3 py-2 rounded-lg whitespace-nowrap" href="<?=$b?>/orders.php">My Orders</a>
+      <?php else: ?>
+        <?php foreach($links as $l): $isActive=(strpos($l[0],'#')===false && $scriptPath===$l[0]); ?>
+        <a class="nav-link <?=$isActive?'is-active':''?> px-3 py-2 rounded-lg whitespace-nowrap inline-flex items-center gap-1.5" href="<?=$b.'/'.$l[0]?>"><?=$l[1]?></a>
+        <?php endforeach ?>
+      <?php endif ?>
+    </nav>
+
+    <div class="text-sm flex items-center gap-2 shrink-0">
+      <?php if($isCustomerOrGuest): ?>
+      <a id="header-cart-btn" href="<?=$b?>/cart.php" aria-label="Shopping bag" class="nav-action group relative inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-line bg-white hover:bg-soft text-ink">
+        <span class="icon-swap text-[#C978A1]">
+          <span class="icon-swap-default"><?=icon('shopping-bag','w-4 h-4')?></span>
+          <span class="icon-swap-alt"><?=icon('arrow-up-right','w-4 h-4')?></span>
+        </span>
+        <span class="hidden sm:inline font-medium text-[13.5px]">Bag</span>
+        <span data-cart-count data-hide-zero="1" class="inline-flex min-w-5 h-5 items-center justify-center rounded-full bg-[#C978A1] px-1.5 text-[11px] leading-none font-semibold text-white <?=$cartCount?'':'hidden'?>"><?=$cartCount?></span>
+      </a>
+      <?php endif ?>
+
+      <?php if($u): ?>
+      <div class="cafe-dropdown" data-dropdown>
+        <button type="button" data-dropdown-btn aria-expanded="false" class="nav-action inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-line bg-white hover:bg-soft font-medium text-[13.5px] text-ink">
+          <?=icon('user','w-4 h-4 text-[#C978A1]')?>
+          <span class="max-w-[110px] truncate"><?=e($u['name'])?></span>
+          <?=icon('chevron-down','w-3.5 h-3.5 text-mute cafe-dropdown-chevron')?>
+        </button>
+        <div class="cafe-dropdown-menu right-0" role="menu">
+          <div class="px-3 py-2 border-b border-line/60 mb-1">
+            <p class="text-xs font-semibold text-ink truncate"><?=e($u['name'])?></p>
+            <p class="text-[11px] uppercase tracking-wider text-mute mt-0.5"><?=e($u['role'])?></p>
+          </div>
+          <a role="menuitem" class="flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-ink hover:bg-soft transition-colors" href="<?=$b?>/profile.php"><?=icon('user-cog','w-4 h-4 text-[#C978A1]')?> My Profile</a>
+          <form method="post" action="<?=$b?>/logout.php" data-overlay-title="Signing out" data-overlay-sub="See you on your next visit." data-overlay-delay="420">
+            <?=csrf()?>
+            <button role="menuitem" class="w-full flex items-center gap-2 text-left px-3 py-2 rounded-xl text-sm hover:bg-red-50 text-red-700 transition-colors"><?=icon('log-out','w-4 h-4')?> Sign out</button>
+          </form>
+        </div>
+      </div>
+      <?php else: ?>
+      <a class="nav-action px-3.5 py-2 rounded-xl border border-line bg-white hover:bg-soft font-medium text-[13.5px] text-ink" href="<?=$b?>/login.php">Sign in</a>
+      <a class="btn-gooey !py-2 !px-4 text-[13.5px]" href="<?=$b?>/menu.php"><?=gooey_btn_inner('Order Now','arrow-right','coffee')?></a>
+      <?php endif ?>
+    </div>
+    <?php endif ?>
+  </div>
+</header>
+
+<?php if(!$minimal): ?>
+<script>
+var navToggle=document.getElementById('nav-toggle'),siteNav=document.getElementById('site-nav'),siteHeader=document.getElementById('site-header');
+if(navToggle&&siteNav){
+  navToggle.addEventListener('click',function(){
+    var open=!siteNav.classList.contains('nav-open');
+    siteNav.classList.toggle('hidden',!open);
+    siteNav.classList.toggle('nav-open',open);
+    navToggle.classList.toggle('is-open',open);
+    navToggle.setAttribute('aria-expanded',String(open));
+  });
+}
+if(siteHeader){
+  var updateHeader=function(){siteHeader.classList.toggle('is-scrolled',window.scrollY>8)};
+  updateHeader();
+  window.addEventListener('scroll',updateHeader,{passive:true});
+}
+</script>
 <?php endif ?>
-<?php if($u): ?>
-<details class="relative"><summary class="nav-action list-none cursor-pointer px-3.5 py-2 rounded-full border border-line/70 bg-white hover:bg-soft font-medium"><?=e($u['name'])?> <span class="text-mute">⌄</span></summary><div class="dropdown-panel absolute right-0 mt-2 w-48 rounded-2xl bg-white border border-line shadow-xl p-2 z-30"><p class="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-mute"><?=e($u['role'])?></p><a class="block px-3 py-2 rounded-xl hover:bg-soft transition-colors" href="<?=$b?>/profile.php">My Profile</a><form method="post" action="<?=$b?>/logout.php" data-overlay-title="See you next cup!" data-overlay-sub="Logging you out safely…" data-overlay-mood="wave" data-overlay-delay="750"><?=csrf()?><button class="w-full text-left px-3 py-2 rounded-xl hover:bg-red-50 text-red-700 transition-colors">Logout</button></form></div></details>
-<?php else: ?>
-<a class="nav-action px-3.5 sm:px-4 py-2 rounded-full border border-line bg-white hover:bg-soft font-medium" href="<?=$b?>/login.php">Login</a><a class="btn-cafe px-3.5 sm:px-4 py-2 rounded-full bg-brand text-ink font-semibold hover:bg-[#E58EB7]" href="<?=$b?>/register.php">Sign up</a>
-<?php endif ?>
-</div>
-<?php endif ?>
-</div></header>
-<?php if(!$minimal): ?><script>var navToggle=document.getElementById('nav-toggle'),siteNav=document.getElementById('site-nav'),siteHeader=document.getElementById('site-header');if(navToggle&&siteNav){navToggle.addEventListener('click',function(){var open=!siteNav.classList.contains('nav-open');siteNav.classList.toggle('hidden',!open);siteNav.classList.toggle('nav-open',open);navToggle.classList.toggle('is-open',open);navToggle.setAttribute('aria-expanded',String(open));});}if(siteHeader){var updateHeader=function(){siteHeader.classList.toggle('is-scrolled',window.scrollY>8)};updateHeader();window.addEventListener('scroll',updateHeader,{passive:true});}</script><?php endif ?>
-<div id="cafe-toast" role="status" aria-live="polite" class="rounded-full bg-[#352B32] text-white px-4 py-2.5 text-sm font-medium shadow-xl flex items-center gap-2"><span class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-brand text-ink text-xs font-bold">✓</span><span id="cafe-toast-text">Updated cart</span></div>
+
+<div id="cafe-toast-stack" role="region" aria-live="polite" aria-label="Notifications"></div>
+
 <script>
 (function(){
   var reduced=window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -124,15 +206,18 @@ function head($title,$minimal=false){
   var coTitle=document.getElementById('co-title');
   var coSub=document.getElementById('co-sub');
 
+  window.refreshCafeIcons=function(){
+    if(window.lucide && typeof window.lucide.createIcons==='function'){
+      window.lucide.createIcons({attrs:{'stroke-width':1.75}});
+    }
+  };
+  document.addEventListener('DOMContentLoaded', window.refreshCafeIcons);
+
   window.showCafeOverlay=function(opts){
     if(!overlay) return;
     opts=opts||{};
     coTitle.textContent=opts.title||'Brewing…';
-    coSub.textContent=opts.sub||'Just a moment while we pour your page.';
-    var mood=opts.mood||'happy';
-    overlay.querySelectorAll('.co-mood').forEach(function(el){ el.classList.add('hidden'); });
-    var activeMood=document.getElementById('co-mood-'+mood)||document.getElementById('co-mood-happy');
-    if(activeMood) activeMood.classList.remove('hidden');
+    coSub.textContent=opts.sub||'Preparing your experience.';
     overlay.classList.add('is-active');
     overlay.setAttribute('aria-hidden','false');
   };
@@ -143,44 +228,6 @@ function head($title,$minimal=false){
   };
   window.addEventListener('pageshow', window.hideCafeOverlay);
 
-  // Cartoony sparkle & +1 burst from any clicked button
-  window.burstCafeParticles=function(el){
-    if(reduced || !el) return;
-    var rect=el.getBoundingClientRect();
-    var cx=rect.left+rect.width/2, cy=rect.top+rect.height/2;
-    var symbols=['☕','✨','♥','+1','★','🍪'];
-    var colors=['#C978A1','#EFA1C4','#F59E0B','#352B32','#EC4899','#D97706'];
-    for(var i=0;i<6;i++){
-      var p=document.createElement('span');
-      p.className='cafe-particle';
-      p.textContent=symbols[i%symbols.length];
-      p.style.left=cx+'px';
-      p.style.top=cy+'px';
-      p.style.fontSize=(i===3?'14px':'15px');
-      p.style.color=colors[i%colors.length];
-      var angle=(Math.PI*2/6)*i - Math.PI/2 + (Math.random()*0.4-0.2);
-      var dist=34+Math.random()*28;
-      p.style.setProperty('--tx', Math.round(Math.cos(angle)*dist)+'px');
-      p.style.setProperty('--ty', Math.round(Math.sin(angle)*dist - 16)+'px');
-      p.style.setProperty('--rot', Math.round(Math.random()*40-20)+'deg');
-      document.body.appendChild(p);
-      setTimeout((function(node){ return function(){ node.remove(); }; })(p), 820);
-    }
-  };
-
-  var toastTimer=null;
-  window.showCafeToast=function(msg,isErr){
-    var t=document.getElementById('cafe-toast'), txt=document.getElementById('cafe-toast-text');
-    if(!t||!txt) return;
-    txt.textContent=msg;
-    t.classList.toggle('bg-red-700',!!isErr);
-    t.classList.toggle('bg-[#352B32]',!isErr);
-    t.classList.add('is-shown');
-    clearTimeout(toastTimer);
-    toastTimer=setTimeout(function(){ t.classList.remove('is-shown'); }, 2200);
-  };
-
-  // Playful transition overlay on Logout / Login / Signup / Checkout forms
   document.addEventListener('submit',function(e){
     var f=e.target;
     if(!(f instanceof HTMLFormElement)) return;
@@ -190,15 +237,14 @@ function head($title,$minimal=false){
       f.dataset.overlaySubmitted='1';
       window.showCafeOverlay({
         title: f.dataset.overlayTitle,
-        sub: f.dataset.overlaySub||'Just a second…',
-        mood: f.dataset.overlayMood||'happy'
+        sub: f.dataset.overlaySub||'Just a moment…'
       });
-      var delay=parseInt(f.dataset.overlayDelay||'650',10);
+      var delay=parseInt(f.dataset.overlayDelay||'420',10);
       setTimeout(function(){ f.submit(); }, delay);
       return;
     }
 
-    // AJAX Cart add / inc / dec with sparkle burst & cart wiggle
+    // AJAX Cart add / inc / dec with backend-confirmed Success Check & Error Shake
     if(!f.action.endsWith('/cart.php')||(!f.querySelector('input[name="return"]')&&!f.querySelector('input[name="act"][value="add"]')))return;
     if(f.dataset.noAjax==='1')return;
     e.preventDefault();
@@ -210,7 +256,8 @@ function head($title,$minimal=false){
       .then(function(res){
         var data=res.data;
         if(!res.ok||!data.ok){
-          window.showCafeToast((data&&data.error)||'Could not update cart.',true);
+          if(window.shakeError) window.shakeError(submit||f);
+          if(window.showCafeToast) window.showCafeToast((data&&data.error)||'Could not update bag.','err');
           return;
         }
         document.querySelectorAll('[data-cart-qty="'+data.id+'"]').forEach(function(el){
@@ -224,12 +271,12 @@ function head($title,$minimal=false){
         });
         document.querySelectorAll('[data-product-id="'+data.id+'"] button[aria-label^="Decrease"]').forEach(function(button){button.disabled=data.qty===0});
         if(act==='add'||act==='inc'){
-          window.burstCafeParticles(submit||f);
           var cartBtn=document.getElementById('header-cart-btn');
           if(cartBtn){ cartBtn.classList.remove('cart-wiggle'); void cartBtn.offsetWidth; cartBtn.classList.add('cart-wiggle'); }
-          window.showCafeToast('Added to cart · '+data.count+' item'+(data.count===1?'':'s'));
+          if(act==='add' && submit && window.animateSuccessCheck) window.animateSuccessCheck(submit);
+          if(window.showCafeToast) window.showCafeToast('Added to bag · '+data.count+' item'+(data.count===1?'':'s'),'ok');
         } else if(act==='dec'){
-          window.showCafeToast('Updated cart · '+data.count+' item'+(data.count===1?'':'s'));
+          if(window.showCafeToast) window.showCafeToast('Updated bag · '+data.count+' item'+(data.count===1?'':'s'),'info');
         }
         if(f.closest('#customize-modal')&&window.closeCustomizeModal){window.closeCustomizeModal();}
       })
@@ -237,7 +284,6 @@ function head($title,$minimal=false){
       .finally(function(){if(submit)submit.disabled=false});
   });
 
-  // Show brewing cup loader if page navigation takes >160ms
   var navTimer=null;
   document.addEventListener('click',function(e){
     if(reduced || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -253,17 +299,17 @@ function head($title,$minimal=false){
     }catch(err){ return; }
     clearTimeout(navTimer);
     navTimer=setTimeout(function(){
-      window.showCafeOverlay({title:'Brewing…', sub:'Serving up your page!', mood:'happy'});
-    }, 160);
+      window.showCafeOverlay({title:'Brewing…', sub:'Loading your page.'});
+    }, 220);
   });
 })();
 </script>
-<main class="page-enter max-w-6xl mx-auto px-3 sm:px-4 py-5 sm:py-7 min-w-0">
-<?php if($f): ?><div class="flash-banner mb-4 px-4 py-3 rounded-2xl text-sm flex items-center justify-between gap-3 shadow-sm <?=$f[1]==='ok'?'bg-soft border border-brand/40 text-ink':'bg-red-50 border border-red-200 text-red-800'?>"><span><?=e($f[0])?></span><button type="button" onclick="this.parentElement.remove()" class="text-lg leading-none opacity-60 hover:opacity-100" aria-label="Dismiss">×</button></div><?php endif;
+<main class="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 min-w-0">
+<?php if($f): ?><div data-flash-type="<?=e($f[1])?>" class="flash-banner mb-6 px-4 py-3 rounded-xl text-sm flex items-center justify-between gap-3 <?=$f[1]==='ok'?'bg-soft/90 border border-brand/50 text-ink':'bg-red-50 border border-red-200 text-red-800'?>"><span class="flex items-center gap-2"><?php if($f[1]==='ok'): ?><svg class="success-check-svg text-[#C978A1]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="success-check-path" d="M5 13l4 4L19 7"/></svg><?php else: ?><?=icon('alert-circle','w-4 h-4 text-red-600')?><?php endif ?><span><?=e($f[0])?></span></span><button type="button" onclick="this.parentElement.remove()" class="p-1 opacity-60 hover:opacity-100 transition" aria-label="Dismiss"><?=icon('x','w-4 h-4')?></button></div><?php endif;
 }
 function foot(){
-  echo '</main><script>(function(){var els=document.querySelectorAll("[data-reveal]");if(!els.length)return;if(!("IntersectionObserver" in window)){els.forEach(function(el){el.classList.add("is-visible")});return;}var io=new IntersectionObserver(function(entries){entries.forEach(function(en){if(en.isIntersecting){var d=parseInt(en.target.dataset.delay||"0",10);if(d>0)en.target.style.transitionDelay=d+"ms";en.target.classList.add("is-visible");io.unobserve(en.target);}});},{threshold:0.08,rootMargin:"0px 0px -24px 0px"});els.forEach(function(el){io.observe(el);});})();</script></body></html>';
+  echo '</main><script>if(window.refreshCafeIcons)window.refreshCafeIcons();</script></body></html>';
 }
-function card($c=''){ return 'cafe-card bg-white/95 border border-line rounded-3xl shadow-sm '.$c; }
-const BTN='btn-cafe px-5 py-2.5 rounded-full bg-brand text-ink font-semibold hover:bg-[#E78FB8] transition';
-const INP='w-full border border-line rounded-2xl px-4 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-brand focus:border-brand transition';
+function card($c=''){ return 'cafe-card rounded-2xl '.$c; }
+const BTN='btn-cafe inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-brand text-ink font-semibold hover:bg-[#E78FB8] transition';
+const INP='w-full border border-line rounded-xl px-4 py-2.5 bg-white text-ink placeholder:text-mute/70 focus:outline-none focus:ring-2 focus:ring-brand/60 focus:border-[#C978A1] transition';

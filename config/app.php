@@ -90,8 +90,24 @@ function check_csrf(): void {
   $sent = (string)($_POST['csrf'] ?? '');
   $expected = (string)($_SESSION['csrf'] ?? '');
   if (!$expected || !hash_equals($expected, $sent)) {
-    http_response_code(419);
-    die('Invalid session token. Go back and retry.');
+    http_response_code(403);
+    $isAjax = strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest'
+      || str_contains((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json');
+    if ($isAjax) {
+      header('Content-Type: application/json; charset=utf-8');
+      echo json_encode(['ok' => false, 'error' => 'Invalid or expired session token. Please refresh and try again.']);
+    } else {
+      header('Content-Type: text/html; charset=utf-8');
+      echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Session Expired · Galleta Café</title></head>'
+        .'<body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#FFF8FB;font-family:system-ui,-apple-system,sans-serif;color:#352B32;padding:24px;">'
+        .'<div style="max-width:420px;width:100%;background:#fff;border:1px solid #F2D5E3;border-radius:24px;padding:28px;text-align:center;">'
+        .'<div style="font-size:40px;margin-bottom:8px;">🔒</div>'
+        .'<h1 style="margin:0;font-size:20px;">Session token expired</h1>'
+        .'<p style="margin:10px 0 0;font-size:14px;color:#82747D;">Your form session expired or was invalid. Please go back, refresh the page, and try again.</p>'
+        .'<p style="margin:18px 0 0;"><a href="javascript:history.back()" style="display:inline-block;background:#EFA1C4;color:#352B32;text-decoration:none;font-weight:600;padding:9px 20px;border-radius:999px;">Go back</a></p>'
+        .'</div></body></html>';
+    }
+    exit;
   }
 }
 

@@ -174,7 +174,10 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 }
 
 head('Checkout'); ?>
-<h1 class="text-xl font-semibold mb-4">Checkout</h1>
+<div class="mb-6">
+  <p class="eyebrow">Order Review</p>
+  <h1 class="editorial-display text-3xl sm:text-4xl text-ink mt-1">Checkout</h1>
+</div>
 <?php if($loaded['removed']): ?><div class="mb-4 rounded-2xl bg-amber-100 text-amber-900 px-4 py-3 text-sm">Excluded sold-out item(s): <?=e(implode(', ',$loaded['removed']))?>.</div><?php endif ?>
 <div class="grid md:grid-cols-2 gap-4">
   <div class="<?=card('p-4 space-y-3')?>">
@@ -206,7 +209,7 @@ head('Checkout'); ?>
       <div class="flex justify-between"><span>Tax</span><span><?=money($tax)?></span></div>
       <div id="co-del-row" class="<?=$defaultType==='delivery'?'':'hidden'?> flex justify-between"><span>Delivery fee</span><span><?=money($baseDeliveryFee)?></span></div>
       <div class="flex justify-between font-semibold text-base pt-2 border-t border-line"><span>Total</span><span id="co-total-val" class="text-[#C978A1]"><?=money($total)?></span></div>
-      <?php if($u && $pointsToEarn>0): ?><p class="text-xs text-[#C978A1] pt-1">✨ You’ll earn <b>+<?=$pointsToEarn?> pts</b> when paid!</p><?php endif ?>
+      <?php if($u && $pointsToEarn>0): ?><p class="text-xs text-[#C978A1] pt-1 flex items-center gap-1.5"><?=icon('sparkles','w-3.5 h-3.5')?> You’ll earn <b>+<?=$pointsToEarn?> pts</b> when paid.</p><?php endif ?>
     </div>
   </div>
 

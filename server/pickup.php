@@ -34,7 +34,7 @@ head('Now Serving', true); ?>
   </div>
   <div class="flex items-center gap-2">
     <span class="inline-flex items-center gap-1.5 rounded-full bg-green-50 border border-green-200 px-3 py-1 text-xs font-semibold text-green-800"><span class="live-dot"></span> Live updates</span>
-    <button type="button" id="pickup-sound" class="nav-action rounded-full border border-line bg-white px-3.5 py-1.5 text-xs font-medium hover:bg-soft">🔔 Chime: On</button>
+    <button type="button" id="pickup-sound" class="nav-action inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3.5 py-1.5 text-xs font-medium hover:bg-soft">Chime: On</button>
     <a href="board.php" class="nav-action rounded-full border border-line bg-white px-3.5 py-1.5 text-xs font-medium hover:bg-soft">← Board</a>
   </div>
 </div>
@@ -43,7 +43,7 @@ head('Now Serving', true); ?>
   <!-- Preparing Column -->
   <section class="<?=card('p-5 sm:p-6 bg-white/95')?>">
     <div class="flex items-center justify-between mb-4 pb-3 border-b border-line">
-      <h2 class="font-display text-2xl font-semibold text-ink">☕ Preparing</h2>
+      <h2 class="font-display text-2xl font-semibold text-ink flex items-center gap-2"><?=icon('coffee','w-5 h-5 text-[#C978A1]')?> Preparing</h2>
       <span class="rounded-full bg-soft px-3 py-1 text-sm font-bold text-[#C978A1]"><?=count($prep)?></span>
     </div>
     <?php if(!$prep): ?>
@@ -63,7 +63,7 @@ head('Now Serving', true); ?>
   <!-- Ready for Pickup Column -->
   <section class="<?=card('p-5 sm:p-6 bg-gradient-to-br from-soft/70 via-white to-green-50/40 border-2 border-brand')?>">
     <div class="flex items-center justify-between mb-4 pb-3 border-b border-brand/40">
-      <h2 class="font-display text-2xl font-semibold text-[#C978A1]">✨ Ready for Pickup!</h2>
+      <h2 class="font-display text-2xl font-semibold text-[#C978A1] flex items-center gap-2"><?=icon('sparkles','w-5 h-5')?> Ready for Pickup</h2>
       <span class="rounded-full bg-[#C978A1] text-white px-3 py-1 text-sm font-bold"><?=count($ready)?></span>
     </div>
     <?php if(!$ready): ?>
@@ -88,7 +88,7 @@ head('Now Serving', true); ?>
   var maxReady=<?=json_encode($initialMaxReady)?>;
   var btn=document.getElementById('pickup-sound');
   var soundOn=localStorage.getItem('galleta_pickup_sound')!=='off';
-  function renderBtn(){ btn.textContent=soundOn?'🔔 Chime: On':'🔕 Chime: Muted'; }
+  function renderBtn(){ btn.innerHTML=soundOn?'<i data-lucide="bell" class="w-3.5 h-3.5 text-[#C978A1]"></i> Chime: On':'<i data-lucide="bell-off" class="w-3.5 h-3.5 text-mute"></i> Chime: Muted'; if(window.refreshCafeIcons)window.refreshCafeIcons(); }
   renderBtn();
   function chime(){
     if(!soundOn) return;

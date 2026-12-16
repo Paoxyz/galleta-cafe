@@ -93,7 +93,7 @@ head('Reports'); ?>
     <p class="text-xs text-mute mt-1">Showing paid, non-cancelled orders. (<?=$unpaid['cnt']?> unpaid order<?=$unpaid['cnt']!=1?'s':''?> totaling <?=money($unpaid['total'])?> in this period.)</p>
   </div>
   <div class="no-print flex flex-wrap gap-2">
-    <button type="button" onclick="window.print()" class="nav-action rounded-full border border-line bg-white px-4 py-2 text-sm hover:bg-soft">🖨 Print</button>
+    <button type="button" onclick="window.print()" class="nav-action inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-4 py-2 text-sm hover:bg-soft"><?=icon('printer','w-4 h-4 text-[#C978A1]')?> Print</button>
     <a class="<?=BTN?> !py-2 text-sm" href="?from=<?=e($from)?>&to=<?=e($to)?>&format=csv">Export CSV</a>
   </div>
 </div>

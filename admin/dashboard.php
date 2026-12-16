@@ -1,12 +1,12 @@
 <?php require '../includes/layout.php'; require_role(['admin']); $d=db();
 $one=fn($q)=>$d->query($q)->fetchColumn();
 $st=[
-  ['Paid sales today', money($one("SELECT COALESCE(SUM(total),0) FROM orders WHERE DATE(created_at)=CURDATE() AND status<>'cancelled' AND payment_status='paid'")), '💰'],
-  ['Orders today', $one('SELECT COUNT(*) FROM orders WHERE DATE(created_at)=CURDATE()'), '🧾'],
-  ['Pending now', $one("SELECT COUNT(*) FROM orders WHERE status='pending'"), '⏳'],
-  ['Unpaid active', $one("SELECT COUNT(*) FROM orders WHERE status<>'cancelled' AND payment_status='unpaid'"), '💳'],
-  ['Customers', $one("SELECT COUNT(*) FROM users WHERE role='customer'"), '👥'],
-  ['Products', $one('SELECT COUNT(*) FROM products'), '☕'],
+  ['Paid sales today', money($one("SELECT COALESCE(SUM(total),0) FROM orders WHERE DATE(created_at)=CURDATE() AND status<>'cancelled' AND payment_status='paid'")), 'banknote'],
+  ['Orders today', $one('SELECT COUNT(*) FROM orders WHERE DATE(created_at)=CURDATE()'), 'receipt'],
+  ['Pending now', $one("SELECT COUNT(*) FROM orders WHERE status='pending'"), 'clock'],
+  ['Unpaid active', $one("SELECT COUNT(*) FROM orders WHERE status<>'cancelled' AND payment_status='unpaid'"), 'credit-card'],
+  ['Customers', $one("SELECT COUNT(*) FROM users WHERE role='customer'"), 'users'],
+  ['Products', $one('SELECT COUNT(*) FROM products'), 'coffee'],
 ];
 $sales=$d->query("SELECT DATE(created_at) d,SUM(total) t FROM orders WHERE status<>'cancelled' AND payment_status='paid' AND created_at>=CURDATE()-INTERVAL 6 DAY GROUP BY d ORDER BY d")->fetchAll();
 $byMethod=$d->query("SELECT COALESCE(NULLIF(payment_method,''),'Other') m, COUNT(*) c, COALESCE(SUM(total),0) t FROM orders WHERE status<>'cancelled' AND payment_status='paid' AND created_at>=CURDATE()-INTERVAL 29 DAY GROUP BY m ORDER BY t DESC")->fetchAll();
@@ -32,17 +32,17 @@ head('Admin'); ?>
 
 <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-5">
   <?php $si=0; foreach($st as $s): ?>
-  <div data-reveal data-delay="<?=($si++)*55?>" class="<?=card('cafe-card-hover p-4 border-t-4 border-t-brand/80')?>">
-    <div class="flex items-center justify-between text-xs text-mute"><span><?=$s[0]?></span><span class="text-base"><?=$s[2]?></span></div>
-    <div class="text-xl font-bold mt-1.5 text-ink"><?=$s[1]?></div>
+  <div data-reveal data-delay="<?=($si++)*55?>" class="<?=card('cafe-card-hover p-4 border-t-2 border-t-[#C978A1]')?>">
+    <div class="flex items-center justify-between text-xs text-mute"><span><?=$s[0]?></span><span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-soft text-[#C978A1]"><?=icon($s[2],'w-4 h-4')?></span></div>
+    <div class="font-display text-2xl mt-2 text-ink"><?=$s[1]?></div>
   </div>
   <?php endforeach ?>
 </div>
 
 <?php if($lowStock || $lowIngredients): ?>
-<div data-reveal class="mb-5 rounded-3xl border border-amber-200 bg-amber-50 p-4 space-y-2.5">
+<div data-reveal class="mb-5 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 space-y-2.5">
   <div class="flex items-center justify-between gap-2">
-    <h2 class="text-sm font-semibold text-amber-900">⚠️ Low stock alerts</h2>
+    <h2 class="text-sm font-semibold text-amber-900 flex items-center gap-2"><?=icon('alert-triangle','w-4 h-4 text-amber-700')?> Low stock alerts</h2>
     <div class="flex gap-3 text-xs font-semibold text-amber-900">
       <?php if($lowStock): ?><a href="products.php" class="underline">Restock products →</a><?php endif ?>
       <?php if($lowIngredients): ?><a href="ingredients.php" class="underline">Restock ingredients →</a><?php endif ?>
@@ -50,13 +50,13 @@ head('Admin'); ?>
   </div>
   <div class="flex flex-wrap gap-2">
     <?php foreach($lowStock as $ls): ?>
-    <a href="products.php?edit=<?=$ls['id']?>" class="rounded-full bg-white border border-amber-200 px-3 py-1 text-xs text-amber-900 hover:bg-amber-100 transition">
+    <a href="products.php?edit=<?=$ls['id']?>" class="rounded-lg bg-white border border-amber-200 px-3 py-1 text-xs text-amber-900 hover:bg-amber-100 transition">
       <?=e($ls['name'])?> · <b><?=(int)$ls['stock_qty']?></b> left
     </a>
     <?php endforeach ?>
     <?php foreach($lowIngredients as $li): ?>
-    <a href="ingredients.php" class="rounded-full bg-white border border-amber-200 px-3 py-1 text-xs text-amber-900 hover:bg-amber-100 transition">
-      🧂 <?=e($li['name'])?> · <b><?=rtrim(rtrim((string)$li['stock_qty'],'0'),'.')?> <?=e($li['unit'])?></b>
+    <a href="ingredients.php" class="inline-flex items-center gap-1.5 rounded-lg bg-white border border-amber-200 px-3 py-1 text-xs text-amber-900 hover:bg-amber-100 transition">
+      <?=icon('package','w-3.5 h-3.5 text-amber-700')?> <?=e($li['name'])?> · <b><?=rtrim(rtrim((string)$li['stock_qty'],'0'),'.')?> <?=e($li['unit'])?></b>
     </a>
     <?php endforeach ?>
   </div>
