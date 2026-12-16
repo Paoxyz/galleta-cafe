@@ -522,12 +522,15 @@ function restore_order_stock(PDO $pdo, int $orderId): void {
       if((float)$addBack>0) $ingUpd->execute([(float)$addBack,(int)$ingredientId]);
     }
   }
-  $ord = $pdo->prepare('SELECT customer_id, points_redeemed FROM orders WHERE id = ? LIMIT 1');
+  $ord = $pdo->prepare('SELECT customer_id, points_redeemed, promo_code FROM orders WHERE id = ? LIMIT 1');
   $ord->execute([$orderId]);
   $row = $ord->fetch();
   if ($row && !empty($row['customer_id']) && (int)$row['points_redeemed'] > 0) {
     $pdo->prepare('UPDATE users SET loyalty_points = loyalty_points + ? WHERE id = ?')->execute([(int)$row['points_redeemed'], (int)$row['customer_id']]);
     $pdo->prepare('UPDATE orders SET points_redeemed = 0 WHERE id = ?')->execute([$orderId]);
+  }
+  if ($row && !empty($row['promo_code'])) {
+    $pdo->prepare('UPDATE promos SET uses_count = GREATEST(0, uses_count - 1) WHERE code = ?')->execute([$row['promo_code']]);
   }
 }
 

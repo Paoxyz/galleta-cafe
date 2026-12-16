@@ -87,6 +87,18 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $discount=$promoRes['discount'];
     $promoApplied=$promoRes['promo'] ? $promoRes['promo']['code'] : null;
 
+    if($promoApplied){
+      $lockPromo=$d->prepare('SELECT id,max_uses,uses_count FROM promos WHERE code=? FOR UPDATE');
+      $lockPromo->execute([$promoApplied]);
+      $prRow=$lockPromo->fetch();
+      if($prRow){
+        if($prRow['max_uses']!==null && (int)$prRow['uses_count']>=(int)$prRow['max_uses']){
+          throw new RuntimeException('This promo code has reached its usage limit.');
+        }
+        $d->prepare('UPDATE promos SET uses_count = uses_count + 1 WHERE id=?')->execute([$prRow['id']]);
+      }
+    }
+
     $afterDisc=max(0.0,round($sub-$discount,2));
     $svc=round($afterDisc*$svcRate/100,2);
     $tax=round(($afterDisc+$svc)*$taxRate/100,2);
@@ -132,7 +144,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 
 $cats=$d->query('SELECT * FROM categories ORDER BY sort_order')->fetchAll();
 $prods=$d->query('SELECT p.id,p.category_id,p.name,p.price,p.image,p.available,p.has_options,p.stock_qty,c.name cat FROM products p JOIN categories c ON c.id=p.category_id WHERE p.available=1 AND (p.stock_qty IS NULL OR p.stock_qty>0) ORDER BY c.sort_order,p.featured DESC,p.name')->fetchAll();
-$promos=$d->query('SELECT code,label,type,value,min_subtotal FROM promos WHERE active=1 AND (expires_at IS NULL OR expires_at>=CURDATE()) ORDER BY code')->fetchAll();
+$promos=$d->query('SELECT code,label,type,value,min_subtotal FROM promos WHERE active=1 AND customer_id IS NULL AND (expires_at IS NULL OR expires_at>=CURDATE()) AND (max_uses IS NULL OR uses_count < max_uses) ORDER BY code')->fetchAll();
 $prefillTable=trim((string)($_GET['table']??''));
 
 head('Take Order (POS)'); ?>

@@ -82,10 +82,12 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         $pdo->rollBack();
         flash('Only pending orders can be cancelled. Please ask our counter staff for help.','err');
       } else {
-        $pdo->prepare("UPDATE orders SET status='cancelled', reject_reason='Cancelled by customer' WHERE id=?")->execute([$oid]);
+        $reasonChoice=substr(trim((string)($_POST['reason']??'')),0,170);
+        $rejectReason=$reasonChoice!=='' ? 'Cancelled by customer: '.$reasonChoice : 'Cancelled by customer';
+        $pdo->prepare("UPDATE orders SET status='cancelled', reject_reason=? WHERE id=?")->execute([$rejectReason,$oid]);
         restore_order_stock($pdo,$oid);
         $pdo->commit();
-        log_act("order {$ord['order_no']}: cancelled by customer");
+        log_act("order {$ord['order_no']}: $rejectReason");
         flash("Order {$ord['order_no']} has been cancelled.");
       }
     }catch(PDOException $x){
@@ -352,6 +354,7 @@ head('My Orders',true); ?>
       <input type="hidden" name="order_id" id="cm-order-id" value="">
       <input type="hidden" name="token" id="cm-order-token" value="">
       <input type="hidden" name="return_order" id="cm-return-order" value="">
+      <input type="hidden" name="reason" id="cm-cancel-reason" value="">
       <button type="button" id="cancel-modal-keep" class="nav-action rounded-xl border border-line bg-white px-4 py-2.5 text-sm font-medium text-ink hover:bg-soft">Keep Order</button>
       <button type="submit" class="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700 transition shadow-sm"><?=icon('x-circle','w-4 h-4')?> Yes, Cancel Order</button>
     </form>
@@ -367,6 +370,7 @@ head('My Orders',true); ?>
   var idEl=document.getElementById('cm-order-id');
   var tokEl=document.getElementById('cm-order-token');
   var retEl=document.getElementById('cm-return-order');
+  var reasonEl=document.getElementById('cm-cancel-reason');
 
   function closeCancelModal(){
     if(!modal) return;
@@ -383,6 +387,7 @@ head('My Orders',true); ?>
       idEl.value=btn.dataset.orderId||'';
       tokEl.value=btn.dataset.orderToken||'';
       retEl.value=btn.dataset.returnOrder||'';
+      if(reasonEl) reasonEl.value='';
       modal.querySelectorAll('input[name="cancel_reason_choice"]').forEach(function(r){ r.checked=false; });
       modal.classList.remove('hidden');
       modal.classList.add('flex');
@@ -390,6 +395,12 @@ head('My Orders',true); ?>
       if(window.refreshCafeIcons) window.refreshCafeIcons();
     });
   });
+
+  if(modal && reasonEl){
+    modal.querySelectorAll('input[name="cancel_reason_choice"]').forEach(function(r){
+      r.addEventListener('change',function(){ if(r.checked) reasonEl.value=r.value; });
+    });
+  }
 
   var closeBtn=document.getElementById('cancel-modal-close');
   var keepBtn=document.getElementById('cancel-modal-keep');

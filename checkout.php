@@ -59,7 +59,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if(($_POST['act']??'')==='apply_promo'){
     if($promoCode===''){ unset($_SESSION['promo_code']); flash('Promo code cleared.'); }
     elseif($promoError){ unset($_SESSION['promo_code']); flash($promoError,'err'); }
-    else { $_SESSION['promo_code']=$promoApplied; flash("Promo $promoApplied applied! You save ".money($discount).'.'); }
+    else { $_SESSION['promo_code']=$promoApplied; flash("Promo $promoApplied applied! You save ".money($promoDiscount).'.'); }
     go('checkout.php');
   }
 
