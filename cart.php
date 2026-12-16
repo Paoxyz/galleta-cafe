@@ -63,9 +63,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
       go($return);
     }
     $currentTotal=cart_product_qty($id);
-    $maxAllowed=$prod['stock_qty']!==null ? min(20,(int)$prod['stock_qty']) : 20;
-    if($currentTotal >= $maxAllowed){
-      $msg=$prod['stock_qty']!==null ? "Only {$prod['stock_qty']} in stock for {$prod['name']}." : 'Maximum quantity of 20 reached.';
+    if($prod['stock_qty']!==null && $currentTotal >= (int)$prod['stock_qty']){
+      $msg="Only {$prod['stock_qty']} in stock for {$prod['name']}.";
       $respond(false,$msg);
       flash($msg,'err');
       go($return);
