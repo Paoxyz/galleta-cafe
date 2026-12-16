@@ -13,7 +13,10 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   $label=trim((string)($_POST['label']??''));
   $type=in_array($_POST['type']??'',['percent','fixed'],true)?$_POST['type']:'percent';
   $value=max(0,(float)($_POST['value']??0));
-  if($type==='percent') $value=min(100,$value);
+  if($type==='percent' && $value>20){
+    flash('Percentage promos are capped at 20% max (10% max for orders under '.money(200).').','err');
+    go('admin/promos.php'.($id?'?edit='.$id:''));
+  }
   $minSub=max(0,(float)($_POST['min_subtotal']??0));
   $exp=trim((string)($_POST['expires_at']??''));
   $expires=preg_match('/^\d{4}-\d{2}-\d{2}$/',$exp)?$exp:null;
@@ -95,7 +98,7 @@ head('Promos'); ?>
       <option value="fixed" <?=$ed['type']==='fixed'?'selected':''?>>Fixed amount (<?=e(currency_symbol())?>)</option>
     </select>
   </label>
-  <label class="text-sm">Value
+  <label class="text-sm">Value <span class="text-mute">(max 20% for %)</span>
     <input class="<?=INP?> mt-1" type="number" step="0.01" min="0.01" name="value" value="<?=e($ed['value'])?>" required>
   </label>
   <label class="text-sm">Min subtotal

@@ -18,7 +18,10 @@ $promoDiscount=$promoResult['discount'];
 $promoError=$promoResult['error'];
 $promoApplied=$promoResult['promo'] ? $promoResult['promo']['code'] : null;
 
-$maxRedeemable=$u ? min($availablePoints, (int)floor(max(0.0, $sub - $promoDiscount))) : 0;
+// Cap loyalty points at 20% of subtotal AND combined (coupon + points) at 30% of subtotal
+$maxPointsOnly = (int)floor(round($sub * 0.20, 2));
+$maxCombinedLeft = (int)floor(max(0.0, round($sub * 0.30, 2) - $promoDiscount));
+$maxRedeemable = $u ? max(0, min($availablePoints, $maxPointsOnly, $maxCombinedLeft)) : 0;
 $redeemPts=0;
 if($u){
   if($_SERVER['REQUEST_METHOD']==='POST'){
@@ -74,8 +77,24 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   $payRef=substr(trim((string)($_POST['payment_ref']??'')),0,80);
   $nickname=substr(trim((string)($_POST['nickname']??'')),0,80);
 
+  // Pending order spam guard: max 3 unpaid pending orders at once per customer or guest session
+  $pendingCount = 0;
+  if ($u) {
+    $ps = db()->prepare("SELECT COUNT(*) FROM orders WHERE customer_id = ? AND status = 'pending' AND payment_status = 'unpaid'");
+    $ps->execute([$u['id']]);
+    $pendingCount = (int)$ps->fetchColumn();
+  } elseif (!empty($_SESSION['guest_orders'])) {
+    $gNos = array_keys($_SESSION['guest_orders']);
+    $in = implode(',', array_fill(0, count($gNos), '?'));
+    $ps = db()->prepare("SELECT COUNT(*) FROM orders WHERE order_no IN ($in) AND status = 'pending' AND payment_status = 'unpaid'");
+    $ps->execute($gNos);
+    $pendingCount = (int)$ps->fetchColumn();
+  }
+
   if(!$nickname){
     flash('Please enter a nickname so our team knows who to serve.','err');
+  } elseif($pendingCount >= 3){
+    flash('You already have 3 pending unpaid orders waiting for confirmation. Please wait before placing more.','err');
   } elseif(!consume_submit_token('checkout', (string)($_POST['submit_token']??''))){
     flash('Your order was already submitted. Check your orders below.','ok');
     go($u ? 'orders.php' : 'menu.php');
@@ -212,7 +231,7 @@ head('Checkout'); ?>
       <input class="<?=INP?> !py-2 text-sm uppercase" name="promo_code" value="<?=e($promoCode)?>" placeholder="Promo code (e.g. WELCOME10)">
       <button class="px-4 py-2 rounded-full border border-line text-sm font-medium hover:bg-soft shrink-0">Apply</button>
     </form>
-    <?php if($promoApplied): ?><p class="text-xs text-green-700">Applied <b><?=e($promoApplied)?></b> (−<?=money($discount)?>)</p><?php endif ?>
+    <?php if($promoApplied): ?><p class="text-xs text-green-700">Applied <b><?=e($promoApplied)?></b> (−<?=money($promoDiscount)?>)</p><?php elseif($promoCode!=='' && $promoError): ?><p class="text-xs text-red-700"><?=e($promoError)?></p><?php endif ?>
     <div class="space-y-1 text-sm pt-1">
       <div class="flex justify-between"><span>Subtotal</span><span><?=money($sub)?></span></div>
       <?php if($promoDiscount>0): ?><div class="flex justify-between text-green-700"><span>Promo (<?=e($promoApplied)?>)</span><span>−<?=money($promoDiscount)?></span></div><?php endif ?>
@@ -236,7 +255,7 @@ head('Checkout'); ?>
         <span class="text-xs font-semibold text-[#C978A1]">−<?=money($maxRedeemable)?></span>
       </label>
       <input type="hidden" name="points_to_use" value="<?=$maxRedeemable?>">
-      <p class="text-xs text-mute mt-1">You have <?=$availablePoints?> pts (1 pt = <?=money(1)?> off).</p>
+      <p class="text-xs text-mute mt-1">You have <?=$availablePoints?> pts (1 pt = <?=money(1)?> off · max 20% via points, 30% combined with coupons).</p>
     </div>
     <?php endif ?>
     <div class="rounded-2xl bg-soft p-3 text-sm"><b>How should we call you?</b><p class="text-mute mt-1">Use a nickname or first name. This is what our team will use when your order is ready.</p></div>

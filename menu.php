@@ -90,14 +90,18 @@ foreach($promos as $prItem){
 $couponBadgeShort='';
 $couponPreviewDiscount=0.0;
 $couponMinNeed=0.0;
+$couponPreviewErr='';
 if($activePromoObj){
   $valClean=rtrim(rtrim((string)$activePromoObj['value'],'0'),'.');
   $couponBadgeShort=$activePromoObj['type']==='percent' ? '-'.$valClean.'%' : '-'.money($activePromoObj['value']);
   if($cartSub > 0){
     $prEval=find_valid_promo($activePromoObj['code'], $cartSub);
     $couponPreviewDiscount=(float)$prEval['discount'];
-    if($prEval['error'] && (float)$activePromoObj['min_subtotal'] > $cartSub){
-      $couponMinNeed=round((float)$activePromoObj['min_subtotal'] - $cartSub, 2);
+    if($prEval['error']){
+      $couponPreviewErr=(string)$prEval['error'];
+      if((float)$activePromoObj['min_subtotal'] > $cartSub){
+        $couponMinNeed=round((float)$activePromoObj['min_subtotal'] - $cartSub, 2);
+      }
     }
   } elseif((float)$activePromoObj['min_subtotal'] > 0){
     $couponMinNeed=(float)$activePromoObj['min_subtotal'];
@@ -215,7 +219,9 @@ head('Menu'); ?>
               <span class="text-[#C978A1]"><?=money($cartSub)?></span>
             <?php endif ?>
           </div>
-          <?php if($activePromoObj && $couponMinNeed > 0): ?>
+          <?php if($activePromoObj && $couponPreviewErr !== ''): ?>
+          <p class="text-[11px] text-amber-700 mt-1"><?=e($couponPreviewErr)?></p>
+          <?php elseif($activePromoObj && $couponMinNeed > 0): ?>
           <p class="text-[11px] text-amber-700 mt-1">Add <b><?=money($couponMinNeed)?></b> more for <?=e($activePromoObj['code'])?> (<?=e($couponBadgeShort)?>)</p>
           <?php elseif($couponPreviewDiscount > 0): ?>
           <p class="text-[11px] text-green-700 mt-1">You save <b><?=money($couponPreviewDiscount)?></b> with <?=e($appliedCoupon)?></p>

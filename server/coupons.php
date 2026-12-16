@@ -20,7 +20,14 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   $customerId=(int)($_POST['customer_id']??0);
   $type=in_array($_POST['type']??'',['percent','fixed'],true)?$_POST['type']:'percent';
   $value=max(0,(float)($_POST['value']??0));
-  if($type==='percent') $value=min(50,$value); // Cashier safety cap: max 50%
+  if($type==='percent' && $value>20){
+    flash('Cashier-issued percentage coupons are capped at 20% max (10% max for orders under '.money(200).').','err');
+    go('server/coupons.php');
+  }
+  if($type==='fixed' && $value>100){
+    flash('Cashier-issued fixed coupons are capped at '.money(100).' max.','err');
+    go('server/coupons.php');
+  }
   $minSub=max(0,(float)($_POST['min_subtotal']??0));
   $maxUses=max(1, min(10, (int)($_POST['max_uses']??1)));
   $label=trim((string)($_POST['label']??''));
@@ -103,8 +110,8 @@ head('Customer Coupons'); ?>
     </label>
     <label class="text-sm">Discount Type
       <select id="sc-type" name="type" class="<?=INP?> mt-1">
-        <option value="percent">Percentage (% · max 50%)</option>
-        <option value="fixed">Fixed Amount (<?=e(currency_symbol())?>)</option>
+        <option value="percent">Percentage (% · max 20%)</option>
+        <option value="fixed">Fixed Amount (<?=e(currency_symbol())?> · max <?=e(money(100))?>)</option>
       </select>
     </label>
     <label class="text-sm">Discount Value

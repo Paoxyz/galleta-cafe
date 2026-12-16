@@ -391,18 +391,26 @@ function find_valid_promo(string $code, float $subtotal, ?int $customerId = null
   if (!empty($p['expires_at']) && $p['expires_at'] < date('Y-m-d')) {
     return ['promo' => null, 'discount' => 0.0, 'error' => 'That promo code has expired.'];
   }
+  $uid = $customerId;
+  if ($uid === null) {
+    $u = user();
+    if ($u && ($u['role'] ?? '') === 'customer') $uid = (int)$u['id'];
+  }
   if (!empty($p['customer_id'])) {
-    $uid = $customerId;
-    if ($uid === null) {
-      $u = user();
-      if ($u && ($u['role'] ?? '') === 'customer') $uid = (int)$u['id'];
-    }
     if ($uid === null || (int)$p['customer_id'] !== (int)$uid) {
       return ['promo' => null, 'discount' => 0.0, 'error' => 'This coupon is assigned to a specific customer account.'];
     }
   }
   if ($p['max_uses'] !== null && (int)($p['uses_count'] ?? 0) >= (int)$p['max_uses']) {
     return ['promo' => null, 'discount' => 0.0, 'error' => 'This coupon has reached its usage limit.'];
+  }
+  // Daily coupon abuse limit: max 2 coupon-discounted orders per customer per day
+  if ($uid !== null) {
+    $daily = db()->prepare("SELECT COUNT(*) FROM orders WHERE customer_id = ? AND promo_code IS NOT NULL AND promo_code <> '' AND status <> 'cancelled' AND DATE(created_at) = CURDATE()");
+    $daily->execute([$uid]);
+    if ((int)$daily->fetchColumn() >= 2) {
+      return ['promo' => null, 'discount' => 0.0, 'error' => 'Daily coupon limit reached (max 2 discounted orders per day).'];
+    }
   }
   if ($subtotal < (float)$p['min_subtotal']) {
     return ['promo' => null, 'discount' => 0.0, 'error' => 'Minimum order of '.money($p['min_subtotal']).' required for '.$code.'.'];
@@ -411,6 +419,21 @@ function find_valid_promo(string $code, float $subtotal, ?int $customerId = null
     ? round($subtotal * ((float)$p['value'] / 100), 2)
     : round((float)$p['value'], 2);
   $disc = min($subtotal, max(0.0, $disc));
+
+  // Tiered discount cap: max 10% on orders under ₱200, max 20% on orders ₱200 and above
+  if ($subtotal > 0) {
+    $highTierMin = 200.0;
+    $maxPct = $subtotal < $highTierMin ? 10 : 20;
+    $maxAllowed = round($subtotal * ($maxPct / 100), 2);
+    if ($disc > $maxAllowed + 0.001) {
+      if ($subtotal < $highTierMin) {
+        $need = round($highTierMin - $subtotal, 2);
+        return ['promo' => null, 'discount' => 0.0, 'error' => 'Orders under '.money($highTierMin).' are limited to a 10% max coupon discount. Add '.money($need).' more to unlock up to 20% off.'];
+      }
+      return ['promo' => null, 'discount' => 0.0, 'error' => 'Coupon discount exceeds the 20% maximum allowed for this order (max '.money($maxAllowed).' off).'];
+    }
+  }
+
   return ['promo' => $p, 'discount' => $disc, 'error' => null];
 }
 
