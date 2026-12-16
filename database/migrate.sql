@@ -229,3 +229,9 @@ WHERE p.name IN('Spanish Latte','Caramel Macchiato','Cafe Latte','Vanilla Latte'
 INSERT IGNORE INTO product_recipe_option_usage(product_id,option_type,option_name,ingredient_id,qty_delta)
 SELECT p.id,'addons','Extra Espresso Shot',i.id,9 FROM products p JOIN ingredients i ON i.name='Espresso Beans'
 WHERE p.name IN('Spanish Latte','Caramel Macchiato','Iced Americano','Cafe Latte','Vanilla Latte','Cappuccino');
+
+-- Customer-specific coupons & usage tracking
+ALTER TABLE promos
+  ADD COLUMN IF NOT EXISTS customer_id INT NULL DEFAULT NULL AFTER active,
+  ADD COLUMN IF NOT EXISTS max_uses INT NULL DEFAULT NULL AFTER customer_id,
+  ADD COLUMN IF NOT EXISTS uses_count INT NOT NULL DEFAULT 0 AFTER max_uses;
