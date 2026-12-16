@@ -47,6 +47,15 @@ $creators = [
     'badge' => 'Netlify Portfolio',
     'desc' => 'Web developer building clean, responsive, and user-focused digital experiences.',
   ],
+  [
+    'name' => 'Limuel Ray Acabal',
+    'role' => 'Co-Creator & Developer',
+    'initial' => 'L',
+    'url' => 'https://limuel.vercel.app/',
+    'badge' => 'Vercel Portfolio',
+    'desc' => 'Web developer and designer crafting modern, responsive, and user-friendly web experiences.',
+  ],
+  
 ];
 head('About & Creators'); ?>
 <div class="mx-auto max-w-6xl space-y-16">

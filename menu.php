@@ -233,17 +233,37 @@ head('Menu'); ?>
   <?php endif ?>
 </section>
 
-<form class="flex flex-col sm:flex-row gap-2.5 mb-5"><input data-clearable class="menu-search <?=INP?>" name="q" value="<?=e($q)?>" placeholder="Search drinks, pastries, desserts…"><?php if($c): ?><input type="hidden" name="c" value="<?=$c?>"><?php endif ?><button class="<?=BTN?> shrink-0"><?=icon('search','w-4 h-4')?> Search</button></form>
+<div class="relative mb-5">
+  <form id="menu-search-form" class="flex flex-col sm:flex-row gap-2.5" autocomplete="off">
+    <div class="relative flex-1">
+      <input id="menu-search-input" data-clearable class="menu-search <?=INP?>" name="q" value="<?=e($q)?>" placeholder="Search drinks, pastries, desserts… (e.g. spa for Spanish Latte)" aria-autocomplete="list" aria-controls="menu-search-suggestions">
+    </div>
+    <?php if($c): ?><input type="hidden" name="c" value="<?=$c?>"><?php endif ?>
+    <button class="<?=BTN?> shrink-0"><?=icon('search','w-4 h-4')?> Search</button>
+  </form>
+  <div id="menu-search-suggestions" role="listbox" class="hidden absolute left-0 right-0 sm:right-28 top-[calc(100%+0.4rem)] z-40 rounded-2xl bg-white border border-line editorial-shadow overflow-hidden max-h-80 overflow-y-auto"></div>
+</div>
+<div id="menu-search-status" class="hidden mb-4 flex items-center justify-between gap-2 text-xs text-mute">
+  <span id="menu-search-status-text"></span>
+  <button type="button" id="menu-search-reset" class="font-semibold text-[#C978A1] hover:underline">Clear search</button>
+</div>
 <div class="flex gap-2 overflow-x-auto pb-3 mb-8 text-sm"><a href="menu.php" class="menu-filter px-4 py-2 rounded-xl whitespace-nowrap <?=!$c&&!$favOnly?'bg-brand font-semibold text-ink':'bg-white border border-line text-ink-soft'?>">All</a><?php if($u): ?><a href="?fav=1" class="menu-filter inline-flex items-center gap-1.5 px-4 py-2 rounded-xl whitespace-nowrap <?=$favOnly?'bg-brand font-semibold text-ink':'bg-white border border-line text-ink-soft'?>"><?=icon('heart','w-3.5 h-3.5 text-[#C978A1]')?> Favorites (<?=count($favIds)?>)</a><?php endif ?><?php foreach($cats as $k): ?><a href="?c=<?=$k['id']?>" class="menu-filter px-4 py-2 rounded-xl whitespace-nowrap <?=$c==$k['id']?'bg-brand font-semibold text-ink':'bg-white border border-line text-ink-soft'?>"><?=e($k['name'])?></a><?php endforeach ?></div>
 <div id="menu-items" class="scroll-mt-24 pb-20"><?php if(!$prods): ?><p class="text-center text-mute py-16"><?=$favOnly?'No favorites yet — tap the heart icon on any drink or pastry to save it here.':'No items match your search.'?></p><?php endif ?>
-<?php foreach($grouped as $name=>$items): ?><section class="mb-12"><div class="flex items-end justify-between border-b border-line pb-3 mb-5" data-reveal><h2 class="editorial-display text-2xl sm:text-3xl text-ink"><?=e($name)?></h2><span class="text-xs uppercase tracking-[0.18em] text-mute"><?=count($items)?> item<?=count($items)!==1?'s':''?></span></div>
+<div id="menu-live-empty" class="hidden text-center py-16">
+  <div class="mx-auto mb-3 inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-soft text-[#C978A1]"><?=icon('search-x','w-5 h-5')?></div>
+  <p class="font-display text-2xl text-ink">No matching items</p>
+  <p id="menu-live-empty-sub" class="text-sm text-mute mt-1">Try another keyword or browse all categories.</p>
+  <button type="button" id="menu-live-empty-clear" class="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-4 py-2 text-xs font-semibold text-ink hover:bg-soft transition">Show all items</button>
+</div>
+<?php foreach($grouped as $name=>$items): ?><section data-menu-section class="mb-12"><div class="flex items-end justify-between border-b border-line pb-3 mb-5" data-reveal><h2 class="editorial-display text-2xl sm:text-3xl text-ink"><?=e($name)?></h2><span data-section-count class="text-xs uppercase tracking-[0.18em] text-mute"><?=count($items)?> item<?=count($items)!==1?'s':''?></span></div>
 <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5"><?php $ci=0; foreach($items as $p):
   $qty=cart_product_qty((int)$p['id']);
   $inStock=$p['available'] && ($p['stock_qty']===null || (int)$p['stock_qty']>0);
   $lowStock=$inStock && $p['stock_qty']!==null && (int)$p['stock_qty']<=(int)$p['low_stock_threshold'];
   $isFav=in_array((int)$p['id'],$favIds,true);
   $delay=($ci++%4)*55;
-?><div data-reveal data-delay="<?=$delay?>" data-product-id="<?=$p['id']?>" class="<?=card('menu-card cafe-card-hover group overflow-hidden flex flex-col')?>"><div class="img-skeleton relative overflow-hidden h-48 bg-soft"><?=img($p,'w-full h-full object-cover editorial-img-zoom')?><?php if($u): ?><form method="post" class="absolute right-2.5 top-2.5"><?=csrf()?><input type="hidden" name="act" value="toggle_fav"><input type="hidden" name="id" value="<?=$p['id']?>"><button aria-label="Toggle favorite <?=e($p['name'])?>" class="h-8 w-8 rounded-full bg-white/95 backdrop-blur border border-line/80 shadow-sm flex items-center justify-center transition hover:scale-105 <?=$isFav?'text-[#C978A1]':'text-mute hover:text-[#C978A1]'?>"><i data-lucide="heart" class="w-4 h-4 <?=$isFav?'fill-[#C978A1]':''?>" aria-hidden="true"></i></button></form><?php endif ?></div><div class="p-4 flex flex-col flex-1"><div class="flex gap-1.5 flex-wrap text-[10px] mb-1.5"><?php if($p['featured']): ?><span class="inline-flex items-center gap-1 bg-soft text-[#C978A1] font-semibold px-2 py-0.5 rounded-md"><?=icon('star','w-3 h-3')?> Featured</span><?php endif; if($p['best_seller']): ?><span class="bg-soft text-ink font-medium px-2 py-0.5 rounded-md">Best Seller</span><?php endif; if($lowStock): ?><span class="bg-amber-50 border border-amber-200 text-amber-800 font-medium px-2 py-0.5 rounded-md">Only <?=(int)$p['stock_qty']?> left</span><?php endif ?></div><h3 class="font-display text-lg text-ink leading-snug"><?=e($p['name'])?></h3><p class="text-xs text-mute flex-1 mt-1 leading-5"><?=e($p['description'])?></p><div class="flex items-center justify-between gap-2 mt-4 pt-3 border-t border-line/60"><b class="text-[#C978A1] text-sm"><?=money($p['price'])?></b><?php if($inStock): ?><div class="flex items-center gap-1.5"><div class="inline-flex items-center rounded-xl border border-line bg-light p-0.5"><form method="post" action="cart.php"><?=csrf()?><input type="hidden" name="return" value="menu.php"><input type="hidden" name="act" value="dec"><input type="hidden" name="id" value="<?=$p['id']?>"><button class="h-7 w-7 inline-flex items-center justify-center rounded-lg hover:bg-white transition disabled:cursor-not-allowed disabled:opacity-35" aria-label="Decrease <?=e($p['name'])?> quantity" <?=$qty?'':'disabled'?>><?=icon('minus','w-3.5 h-3.5')?></button></form><span data-cart-qty="<?=$p['id']?>" class="w-6 text-center text-xs font-semibold"><?=$qty?></span><form method="post" action="cart.php"><?=csrf()?><input type="hidden" name="return" value="menu.php"><input type="hidden" name="act" value="inc"><input type="hidden" name="id" value="<?=$p['id']?>"><button class="h-7 w-7 inline-flex items-center justify-center rounded-lg hover:bg-white transition" aria-label="Increase <?=e($p['name'])?> quantity"><?=icon('plus','w-3.5 h-3.5')?></button></form></div><?php if(!empty($p['has_options'])): ?><button type="button" data-customize data-id="<?=$p['id']?>" data-name="<?=e($p['name'])?>" data-price="<?=(float)$p['price']?>" class="<?=BTN?> !px-3 !py-1.5 text-xs">Customize</button><?php else: ?><form method="post" action="cart.php"><?=csrf()?><input type="hidden" name="act" value="add"><input type="hidden" name="id" value="<?=$p['id']?>"><button class="<?=BTN?> !px-3 !py-1.5 text-xs">Add</button></form><?php endif ?></div><?php else: ?><span class="text-xs font-medium text-red-700 bg-red-50 px-2.5 py-1 rounded-lg">Sold out</span><?php endif ?></div></div></div><?php endforeach ?></div></section><?php endforeach ?></div>
+  $searchHay=strtolower(trim($p['name'].' '.($p['description']??'').' '.$name));
+?><div data-reveal data-delay="<?=$delay?>" data-product-id="<?=$p['id']?>" data-menu-card data-search="<?=e($searchHay)?>" data-item-name="<?=e($p['name'])?>" data-item-cat="<?=e($name)?>" data-item-price="<?=e(money($p['price']))?>" class="<?=card('menu-card cafe-card-hover group overflow-hidden flex flex-col')?>"><div class="img-skeleton relative overflow-hidden h-48 bg-soft"><?=img($p,'w-full h-full object-cover editorial-img-zoom')?><?php if($u): ?><form method="post" class="absolute right-2.5 top-2.5"><?=csrf()?><input type="hidden" name="act" value="toggle_fav"><input type="hidden" name="id" value="<?=$p['id']?>"><button aria-label="Toggle favorite <?=e($p['name'])?>" class="h-8 w-8 rounded-full bg-white/95 backdrop-blur border border-line/80 shadow-sm flex items-center justify-center transition hover:scale-105 <?=$isFav?'text-[#C978A1]':'text-mute hover:text-[#C978A1]'?>"><i data-lucide="heart" class="w-4 h-4 <?=$isFav?'fill-[#C978A1]':''?>" aria-hidden="true"></i></button></form><?php endif ?></div><div class="p-4 flex flex-col flex-1"><div class="flex gap-1.5 flex-wrap text-[10px] mb-1.5"><?php if($p['featured']): ?><span class="inline-flex items-center gap-1 bg-soft text-[#C978A1] font-semibold px-2 py-0.5 rounded-md"><?=icon('star','w-3 h-3')?> Featured</span><?php endif; if($p['best_seller']): ?><span class="bg-soft text-ink font-medium px-2 py-0.5 rounded-md">Best Seller</span><?php endif; if($lowStock): ?><span class="bg-amber-50 border border-amber-200 text-amber-800 font-medium px-2 py-0.5 rounded-md">Only <?=(int)$p['stock_qty']?> left</span><?php endif ?></div><h3 class="font-display text-lg text-ink leading-snug"><?=e($p['name'])?></h3><p class="text-xs text-mute flex-1 mt-1 leading-5"><?=e($p['description'])?></p><div class="flex items-center justify-between gap-2 mt-4 pt-3 border-t border-line/60"><b class="text-[#C978A1] text-sm"><?=money($p['price'])?></b><?php if($inStock): ?><div class="flex items-center gap-1.5"><div class="inline-flex items-center rounded-xl border border-line bg-light p-0.5"><form method="post" action="cart.php"><?=csrf()?><input type="hidden" name="return" value="menu.php"><input type="hidden" name="act" value="dec"><input type="hidden" name="id" value="<?=$p['id']?>"><button class="h-7 w-7 inline-flex items-center justify-center rounded-lg hover:bg-white transition disabled:cursor-not-allowed disabled:opacity-35" aria-label="Decrease <?=e($p['name'])?> quantity" <?=$qty?'':'disabled'?>><?=icon('minus','w-3.5 h-3.5')?></button></form><span data-cart-qty="<?=$p['id']?>" class="w-6 text-center text-xs font-semibold"><?=$qty?></span><form method="post" action="cart.php"><?=csrf()?><input type="hidden" name="return" value="menu.php"><input type="hidden" name="act" value="inc"><input type="hidden" name="id" value="<?=$p['id']?>"><button class="h-7 w-7 inline-flex items-center justify-center rounded-lg hover:bg-white transition" aria-label="Increase <?=e($p['name'])?> quantity"><?=icon('plus','w-3.5 h-3.5')?></button></form></div><?php if(!empty($p['has_options'])): ?><button type="button" data-customize data-id="<?=$p['id']?>" data-name="<?=e($p['name'])?>" data-price="<?=(float)$p['price']?>" class="<?=BTN?> !px-3 !py-1.5 text-xs">Customize</button><?php else: ?><form method="post" action="cart.php"><?=csrf()?><input type="hidden" name="act" value="add"><input type="hidden" name="id" value="<?=$p['id']?>"><button class="<?=BTN?> !px-3 !py-1.5 text-xs">Add</button></form><?php endif ?></div><?php else: ?><span class="text-xs font-medium text-red-700 bg-red-50 px-2.5 py-1 rounded-lg">Sold out</span><?php endif ?></div></div></div><?php endforeach ?></div></section><?php endforeach ?></div>
 
 <!-- Floating Bottom Bag Bar -->
 <div id="floating-cart-bar" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 w-[92%] max-w-lg rounded-2xl bg-[#271E24] text-white px-4 py-3 shadow-2xl border border-white/10 flex items-center justify-between gap-3 transition-all <?=$cartCnt?'':'hidden'?>">
@@ -359,6 +379,176 @@ head('Menu'); ?>
     });
     var b=floatBar.querySelector('[data-cart-count]');
     if(b) obs.observe(b,{childList:true,characterData:true,subtree:true});
+  }
+
+  // Instant Live Search-as-You-Type + Autocomplete Suggestions
+  var searchInput=document.getElementById('menu-search-input');
+  var suggBox=document.getElementById('menu-search-suggestions');
+  var statusBar=document.getElementById('menu-search-status');
+  var statusText=document.getElementById('menu-search-status-text');
+  var resetBtn=document.getElementById('menu-search-reset');
+  var emptyBox=document.getElementById('menu-live-empty');
+  var emptySub=document.getElementById('menu-live-empty-sub');
+  var emptyClear=document.getElementById('menu-live-empty-clear');
+  var sections=Array.prototype.slice.call(document.querySelectorAll('[data-menu-section]'));
+  var cards=Array.prototype.slice.call(document.querySelectorAll('[data-menu-card]'));
+
+  if(searchInput && cards.length){
+    var activeIdx=-1;
+
+    function escHtml(s){
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+    function highlightMatch(text, tokens){
+      var safe=escHtml(text);
+      tokens.forEach(function(tok){
+        if(!tok) return;
+        var re=new RegExp('('+tok.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','ig');
+        safe=safe.replace(re,'<mark class="bg-soft text-[#C978A1] font-semibold rounded px-0.5">$1</mark>');
+      });
+      return safe;
+    }
+
+    function closeSuggestions(){
+      if(!suggBox) return;
+      suggBox.classList.add('hidden');
+      activeIdx=-1;
+    }
+
+    function runLiveSearch(showDropdown){
+      var raw=searchInput.value.trim();
+      var tokens=raw.toLowerCase().split(/\s+/).filter(Boolean);
+      var matches=[];
+
+      sections.forEach(function(sec){
+        var secCards=sec.querySelectorAll('[data-menu-card]');
+        var visibleInSec=0;
+        secCards.forEach(function(card){
+          var hay=card.dataset.search||'';
+          var ok=!tokens.length || tokens.every(function(t){ return hay.indexOf(t)!==-1; });
+          card.classList.toggle('hidden', !ok);
+          if(ok){
+            card.classList.add('is-visible');
+            visibleInSec++;
+            matches.push(card);
+          }
+        });
+        sec.classList.toggle('hidden', visibleInSec===0);
+        var hdr=sec.querySelector('[data-reveal]');
+        if(hdr && visibleInSec>0) hdr.classList.add('is-visible');
+        var cntEl=sec.querySelector('[data-section-count]');
+        if(cntEl) cntEl.textContent=visibleInSec+' item'+(visibleInSec===1?'':'s');
+      });
+
+      if(statusBar && statusText){
+        if(raw){
+          statusBar.classList.remove('hidden');
+          statusText.textContent='Showing '+matches.length+' matching item'+(matches.length===1?'':'s')+' for “'+raw+'”';
+        } else {
+          statusBar.classList.add('hidden');
+        }
+      }
+
+      if(emptyBox){
+        var none=raw.length>0 && matches.length===0;
+        emptyBox.classList.toggle('hidden', !none);
+        if(none && emptySub) emptySub.textContent='No drinks or pastries match “'+raw+'”.';
+      }
+
+      if(suggBox){
+        if(!raw || !showDropdown){
+          closeSuggestions();
+          return;
+        }
+        if(!matches.length){
+          suggBox.innerHTML='<div class="px-4 py-3 text-xs text-mute">No matches for “'+escHtml(raw)+'”</div>';
+          suggBox.classList.remove('hidden');
+          activeIdx=-1;
+          return;
+        }
+        var top=matches.slice(0, 7);
+        suggBox.innerHTML=top.map(function(card, i){
+          var imgEl=card.querySelector('img');
+          var thumb=imgEl ? imgEl.currentSrc || imgEl.src : '';
+          var name=card.dataset.itemName||'';
+          var cat=card.dataset.itemCat||'';
+          var price=card.dataset.itemPrice||'';
+          var pid=card.dataset.productId||'';
+          return '<button type="button" role="option" data-sugg-idx="'+i+'" data-sugg-pid="'+escHtml(pid)+'" data-sugg-name="'+escHtml(name)+'" class="w-full px-3.5 py-2.5 flex items-center gap-3 text-left hover:bg-soft/75 focus:bg-soft/75 transition border-b border-line/50 last:border-b-0">'
+            +(thumb ? '<img src="'+escHtml(thumb)+'" alt="" class="h-10 w-10 rounded-xl object-cover shrink-0 bg-soft border border-line/60">' : '')
+            +'<div class="min-w-0 flex-1">'
+            +'<div class="text-sm font-medium text-ink truncate">'+highlightMatch(name, tokens)+'</div>'
+            +'<div class="text-[11px] text-mute truncate">'+escHtml(cat)+'</div>'
+            +'</div>'
+            +'<span class="text-xs font-semibold text-[#C978A1] shrink-0">'+escHtml(price)+'</span>'
+            +'</button>';
+        }).join('');
+        suggBox.classList.remove('hidden');
+        activeIdx=-1;
+      }
+    }
+
+    function selectSuggestion(btn){
+      if(!btn) return;
+      var name=btn.dataset.suggName||'';
+      var pid=btn.dataset.suggPid||'';
+      searchInput.value=name;
+      searchInput.dispatchEvent(new Event('input', {bubbles:true}));
+      closeSuggestions();
+      var target=document.querySelector('[data-menu-card][data-product-id="'+pid+'"]');
+      if(target){
+        target.scrollIntoView({behavior:'smooth', block:'center'});
+        target.classList.add('ring-2','ring-[#C978A1]');
+        setTimeout(function(){ target.classList.remove('ring-2','ring-[#C978A1]'); }, 1400);
+      }
+    }
+
+    searchInput.addEventListener('input', function(){ runLiveSearch(true); });
+    searchInput.addEventListener('focus', function(){ if(searchInput.value.trim()) runLiveSearch(true); });
+
+    searchInput.addEventListener('keydown', function(e){
+      if(!suggBox || suggBox.classList.contains('hidden')) return;
+      var opts=suggBox.querySelectorAll('[data-sugg-idx]');
+      if(!opts.length) return;
+      if(e.key==='ArrowDown'){
+        e.preventDefault();
+        activeIdx=(activeIdx+1)%opts.length;
+      } else if(e.key==='ArrowUp'){
+        e.preventDefault();
+        activeIdx=(activeIdx<=0?opts.length-1:activeIdx-1);
+      } else if(e.key==='Enter' && activeIdx>=0){
+        e.preventDefault();
+        selectSuggestion(opts[activeIdx]);
+        return;
+      } else if(e.key==='Escape'){
+        closeSuggestions();
+        return;
+      } else {
+        return;
+      }
+      opts.forEach(function(o, i){ o.classList.toggle('bg-soft', i===activeIdx); });
+    });
+
+    if(suggBox){
+      suggBox.addEventListener('click', function(e){
+        var btn=e.target.closest('[data-sugg-idx]');
+        if(btn) selectSuggestion(btn);
+      });
+    }
+    document.addEventListener('click', function(e){
+      if(!e.target.closest('#menu-search-form') && !e.target.closest('#menu-search-suggestions')){
+        closeSuggestions();
+      }
+    });
+
+    function clearLiveSearch(){
+      searchInput.value='';
+      searchInput.dispatchEvent(new Event('input', {bubbles:true}));
+      closeSuggestions();
+      searchInput.focus();
+    }
+    if(resetBtn) resetBtn.addEventListener('click', clearLiveSearch);
+    if(emptyClear) emptyClear.addEventListener('click', clearLiveSearch);
   }
 })();
 </script>
