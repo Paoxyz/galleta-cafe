@@ -77,24 +77,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   $payRef=substr(trim((string)($_POST['payment_ref']??'')),0,80);
   $nickname=substr(trim((string)($_POST['nickname']??'')),0,80);
 
-  // Pending order spam guard: max 3 unpaid pending orders at once per customer or guest session
-  $pendingCount = 0;
-  if ($u) {
-    $ps = db()->prepare("SELECT COUNT(*) FROM orders WHERE customer_id = ? AND status = 'pending' AND payment_status = 'unpaid'");
-    $ps->execute([$u['id']]);
-    $pendingCount = (int)$ps->fetchColumn();
-  } elseif (!empty($_SESSION['guest_orders'])) {
-    $gNos = array_keys($_SESSION['guest_orders']);
-    $in = implode(',', array_fill(0, count($gNos), '?'));
-    $ps = db()->prepare("SELECT COUNT(*) FROM orders WHERE order_no IN ($in) AND status = 'pending' AND payment_status = 'unpaid'");
-    $ps->execute($gNos);
-    $pendingCount = (int)$ps->fetchColumn();
-  }
-
   if(!$nickname){
     flash('Please enter a nickname so our team knows who to serve.','err');
-  } elseif($pendingCount >= 3){
-    flash('You already have 3 pending unpaid orders waiting for confirmation. Please wait before placing more.','err');
   } elseif(!consume_submit_token('checkout', (string)($_POST['submit_token']??''))){
     flash('Your order was already submitted. Check your orders below.','ok');
     go($u ? 'orders.php' : 'menu.php');
