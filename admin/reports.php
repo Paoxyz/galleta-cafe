@@ -35,7 +35,7 @@ $best=$d->prepare("SELECT i.product_name,SUM(i.qty) qty,SUM(i.qty*i.price) reven
 $best->execute($params);
 $best=$best->fetchAll();
 
-$cogsStmt=$d->prepare("SELECT COALESCE(SUM(i.qty * COALESCE(p.cost_price,0)),0) FROM order_items i JOIN orders o ON o.id=i.order_id LEFT JOIN products p ON p.id=i.product_id WHERE $where");
+$cogsStmt=$d->prepare("SELECT COALESCE(SUM(i.qty * COALESCE(i.unit_cost, p.cost_price, 0)),0) FROM order_items i JOIN orders o ON o.id=i.order_id LEFT JOIN products p ON p.id=i.product_id WHERE $where");
 $cogsStmt->execute($params);
 $totalCogs=round((float)$cogsStmt->fetchColumn(),2);
 

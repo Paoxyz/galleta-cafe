@@ -19,6 +19,23 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+html.lenis, html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+html.is-restoring-scroll main,
+html.is-nav-entering main {
+  opacity: 0;
+}
+
 html {
   scroll-behavior: smooth;
   text-rendering: optimizeLegibility;
@@ -559,7 +576,7 @@ input.is-dissolving {
    Page Entrance, Scroll Reveals & 3.11 Toast Open/Close Animation
    ========================================================================== */
 .page-enter {
-  animation: pageFadeUp 0.42s var(--ease-out) backwards;
+  will-change: opacity, transform;
 }
 
 [data-reveal] {

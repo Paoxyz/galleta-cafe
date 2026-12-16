@@ -309,7 +309,198 @@
     setTimeout(dismiss, duration);
   };
 
+  /* ------------------------------------------------------------------
+     3.12 GSAP + ScrollTrigger + Flip & Lenis Smooth Scroll
+     ------------------------------------------------------------------ */
+  function initMotionEngine() {
+    if (window.gsap) {
+      if (window.ScrollTrigger) window.gsap.registerPlugin(window.ScrollTrigger);
+      if (window.Flip) window.gsap.registerPlugin(window.Flip);
+    }
+    if (prefersReduced || isCoarse || !window.Lenis) return;
+    var lenis = new window.Lenis({
+      duration: 1.05,
+      easing: function (t) { return Math.min(1, 1.001 - Math.pow(2, -10 * t)); },
+      smoothWheel: true
+    });
+    window.cafeLenis = lenis;
+    if (window.ScrollTrigger) {
+      lenis.on('scroll', window.ScrollTrigger.update);
+    }
+    if (window.gsap) {
+      window.gsap.ticker.add(function (time) { lenis.raf(time * 1000); });
+      window.gsap.ticker.lagSmoothing(0);
+    } else {
+      function raf(time) { lenis.raf(time); requestAnimationFrame(raf); }
+      requestAnimationFrame(raf);
+    }
+  }
+
+  /* ------------------------------------------------------------------
+     3.13 Smooth Button Navigation & Scroll-Position Preservation
+     - Same-page buttons/links/forms keep the exact viewport scroll position
+     - Cross-page buttons smoothly fade out/in with GSAP (no jarring jump)
+     ------------------------------------------------------------------ */
+  function initSmoothButtonTransitions() {
+    var SCROLL_KEY = 'galleta_scroll_preserve';
+    var NAV_KEY = 'galleta_nav_transition';
+    var main = document.querySelector('main');
+
+    function saveScrollFor(pathname) {
+      try {
+        sessionStorage.setItem(SCROLL_KEY, JSON.stringify({
+          path: pathname,
+          y: window.scrollY || window.pageYOffset || 0,
+          ts: Date.now()
+        }));
+        sessionStorage.removeItem(NAV_KEY);
+      } catch (e) {}
+    }
+
+    // 1. Complete entrance transition (and lock restored scroll position if same-page)
+    var restoreY = typeof window.__galletaRestoreY === 'number' ? window.__galletaRestoreY : null;
+    if (restoreY !== null) {
+      window.scrollTo(0, restoreY);
+      if (window.cafeLenis && typeof window.cafeLenis.scrollTo === 'function') {
+        window.cafeLenis.scrollTo(restoreY, { immediate: true });
+      }
+      try { sessionStorage.removeItem(SCROLL_KEY); } catch (e) {}
+      delete window.__galletaRestoreY;
+      document.documentElement.classList.remove('is-restoring-scroll');
+      if ('scrollRestoration' in history) history.scrollRestoration = 'auto';
+
+      if (main && window.gsap && !prefersReduced) {
+        window.gsap.fromTo(main,
+          { opacity: 0 },
+          { opacity: 1, duration: 0.26, ease: 'power2.out', clearProps: 'opacity' }
+        );
+      } else if (main) {
+        main.style.opacity = '1';
+      }
+    } else if (document.documentElement.classList.contains('is-nav-entering')) {
+      try { sessionStorage.removeItem(NAV_KEY); } catch (e) {}
+      document.documentElement.classList.remove('is-nav-entering');
+      if (main && window.gsap && !prefersReduced) {
+        window.gsap.fromTo(main,
+          { opacity: 0, y: 10 },
+          { opacity: 1, y: 0, duration: 0.34, ease: 'power2.out', clearProps: 'opacity,transform' }
+        );
+      } else if (main) {
+        main.style.opacity = '1';
+      }
+    }
+
+    // Ensure browser back/forward (bfcache) always restores visible main
+    window.addEventListener('pageshow', function () {
+      document.documentElement.classList.remove('is-restoring-scroll', 'is-nav-entering');
+      if (main) {
+        if (window.gsap) window.gsap.killTweensOf(main);
+        main.style.opacity = '';
+        main.style.transform = '';
+      }
+    });
+
+    // 2. Intercept same-origin link clicks for smooth transitions & scroll preservation
+    var isNavigating = false;
+    document.addEventListener('click', function (e) {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      var a = e.target.closest('a[href]');
+      if (!a) return;
+      var href = a.getAttribute('href') || '';
+      if (!href || href.startsWith('javascript:') || a.target === '_blank' || a.hasAttribute('download')) return;
+      if (href.indexOf('ticket.php') !== -1 || href.indexOf('format=csv') !== -1 || href.indexOf('backup.php') !== -1) return;
+
+      // In-page hash link: smooth scroll via Lenis without jumping
+      if (href.startsWith('#')) {
+        if (href.length > 1) {
+          var targetEl = document.querySelector(href);
+          if (targetEl && window.cafeLenis && !prefersReduced) {
+            e.preventDefault();
+            window.cafeLenis.scrollTo(targetEl, { offset: -80 });
+          }
+        }
+        return;
+      }
+
+      var url;
+      try {
+        url = new URL(a.href, window.location.href);
+      } catch (err) {
+        return;
+      }
+      if (url.origin !== window.location.origin) return;
+
+      var samePath = url.pathname === window.location.pathname;
+      if (samePath && url.search === window.location.search && url.hash) {
+        var hashEl = document.querySelector(url.hash);
+        if (hashEl && window.cafeLenis && !prefersReduced) {
+          e.preventDefault();
+          window.cafeLenis.scrollTo(hashEl, { offset: -80 });
+        }
+        return;
+      }
+
+      if (isNavigating) {
+        e.preventDefault();
+        return;
+      }
+
+      // Preserve exact viewport scroll position when clicking same-page buttons/filters/tabs
+      if (samePath && !url.hash) {
+        saveScrollFor(url.pathname);
+      } else {
+        try {
+          sessionStorage.removeItem(SCROLL_KEY);
+          sessionStorage.setItem(NAV_KEY, '1');
+        } catch (err) {}
+      }
+
+      if (prefersReduced || !main || !window.gsap) return;
+
+      e.preventDefault();
+      isNavigating = true;
+      var dest = a.href;
+      if (samePath && !url.hash) {
+        window.gsap.to(main, {
+          opacity: 0.12,
+          duration: 0.14,
+          ease: 'power2.out',
+          onComplete: function () { window.location.href = dest; }
+        });
+      } else {
+        window.gsap.to(main, {
+          opacity: 0,
+          y: -6,
+          duration: 0.16,
+          ease: 'power2.in',
+          onComplete: function () { window.location.href = dest; }
+        });
+      }
+    });
+
+    // 3. Preserve scroll position on non-AJAX same-page form button submits (e.g. coupons, favorites, stock, board, cart)
+    document.addEventListener('submit', function (e) {
+      var f = e.target;
+      if (!(f instanceof HTMLFormElement)) return;
+      if (e.defaultPrevented || f.dataset.overlayTitle) return;
+      var actionUrl;
+      try {
+        actionUrl = new URL(f.getAttribute('action') || window.location.href, window.location.href);
+      } catch (err) {
+        return;
+      }
+      if (actionUrl.origin === window.location.origin && actionUrl.pathname === window.location.pathname) {
+        saveScrollFor(actionUrl.pathname);
+        if (main && window.gsap && !prefersReduced) {
+          window.gsap.to(main, { opacity: 0.45, duration: 0.14, ease: 'power2.out' });
+        }
+      }
+    });
+  }
+
   function boot() {
+    initMotionEngine();
+    initSmoothButtonTransitions();
     initTilt();
     initTextSwap();
     initErrorShake();

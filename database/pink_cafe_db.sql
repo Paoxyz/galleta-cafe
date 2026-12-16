@@ -51,8 +51,13 @@ CREATE TABLE promos(
   value DECIMAL(10,2) NOT NULL,
   min_subtotal DECIMAL(10,2) NOT NULL DEFAULT 0,
   active TINYINT(1) NOT NULL DEFAULT 1,
+  customer_id INT NULL DEFAULT NULL,
+  max_uses INT NULL DEFAULT NULL,
+  uses_count INT NOT NULL DEFAULT 0,
   expires_at DATE NULL,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY(customer_id) REFERENCES users(id) ON DELETE SET NULL,
+  INDEX(customer_id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE orders(
@@ -103,6 +108,7 @@ CREATE TABLE order_items(
   options_json TEXT NULL,
   ingredient_usage_json TEXT NULL,
   price DECIMAL(10,2) NOT NULL,
+  unit_cost DECIMAL(10,2) NULL DEFAULT NULL,
   qty INT NOT NULL,
   FOREIGN KEY(order_id) REFERENCES orders(id) ON DELETE CASCADE,
   FOREIGN KEY(product_id) REFERENCES products(id)
@@ -114,9 +120,12 @@ CREATE TABLE payments(
   method VARCHAR(30),
   reference_no VARCHAR(80) NULL,
   amount DECIMAL(10,2),
+  collected_by INT NULL,
   paid_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY(order_id) REFERENCES orders(id) ON DELETE CASCADE,
-  INDEX(order_id)
+  FOREIGN KEY(collected_by) REFERENCES users(id) ON DELETE SET NULL,
+  INDEX(order_id),
+  INDEX(collected_by)
 ) ENGINE=InnoDB;
 
 CREATE TABLE cafe_settings(

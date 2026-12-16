@@ -34,7 +34,7 @@ ALTER TABLE orders
   ADD COLUMN IF NOT EXISTS promo_code VARCHAR(40) NULL AFTER subtotal,
   ADD COLUMN IF NOT EXISTS payment_ref VARCHAR(80) NULL AFTER payment_method;
 
-UPDATE orders SET lookup_token = LOWER(HEX(RANDOM_BYTES(16))) WHERE lookup_token IS NULL;
+UPDATE orders SET lookup_token = LOWER(MD5(CONCAT(UUID(), '-', id, '-', RAND()))) WHERE lookup_token IS NULL;
 
 ALTER TABLE order_items
   ADD COLUMN IF NOT EXISTS options_text VARCHAR(255) NULL AFTER product_name,
@@ -229,6 +229,18 @@ WHERE p.name IN('Spanish Latte','Caramel Macchiato','Cafe Latte','Vanilla Latte'
 INSERT IGNORE INTO product_recipe_option_usage(product_id,option_type,option_name,ingredient_id,qty_delta)
 SELECT p.id,'addons','Extra Espresso Shot',i.id,9 FROM products p JOIN ingredients i ON i.name='Espresso Beans'
 WHERE p.name IN('Spanish Latte','Caramel Macchiato','Iced Americano','Cafe Latte','Vanilla Latte','Cappuccino');
+
+-- Historical COGS snapshot on order_items and cashier attribution on payments
+ALTER TABLE order_items
+  ADD COLUMN IF NOT EXISTS unit_cost DECIMAL(10,2) NULL DEFAULT NULL AFTER price;
+
+UPDATE order_items oi
+  JOIN products p ON p.id = oi.product_id
+  SET oi.unit_cost = p.cost_price
+  WHERE oi.unit_cost IS NULL;
+
+ALTER TABLE payments
+  ADD COLUMN IF NOT EXISTS collected_by INT NULL AFTER amount;
 
 -- Customer-specific coupons & usage tracking
 ALTER TABLE promos

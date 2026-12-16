@@ -24,11 +24,13 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     foreach($its->fetchAll() as $it){
       if(!$it['available'] || ($it['stock_qty']!==null && (int)$it['stock_qty']<=0)){ $skipped++; continue; }
       $optText=(string)($it['options_text']??'');
+      $optData=json_decode((string)($it['options_json']??''),true);
+      if(!is_array($optData)) $optData=[];
       $extra=max(0.0, round((float)$it['price'] - (float)$it['current_price'], 2));
       $key=cart_line_key((int)$it['product_id'], $optText);
       $addQty=min(20, max(1,(int)$it['qty']));
       if(isset($_SESSION['cart'][$key])) $_SESSION['cart'][$key]['qty']=min(20,$_SESSION['cart'][$key]['qty']+$addQty);
-      else $_SESSION['cart'][$key]=['product_id'=>(int)$it['product_id'],'qty'=>$addQty,'options'=>$optText,'extra'=>$extra];
+      else $_SESSION['cart'][$key]=['product_id'=>(int)$it['product_id'],'qty'=>$addQty,'options'=>$optText,'extra'=>$extra,'options_data'=>$optData];
       $added++;
     }
     if($added){
@@ -80,10 +82,12 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         $pdo->rollBack();
         flash('Only pending orders can be cancelled. Please ask our counter staff for help.','err');
       } else {
-        $pdo->prepare("UPDATE orders SET status='cancelled', reject_reason='Cancelled by customer' WHERE id=?")->execute([$oid]);
+        $reasonChoice=substr(trim((string)($_POST['reason']??'')),0,170);
+        $rejectReason=$reasonChoice!=='' ? 'Cancelled by customer: '.$reasonChoice : 'Cancelled by customer';
+        $pdo->prepare("UPDATE orders SET status='cancelled', reject_reason=? WHERE id=?")->execute([$rejectReason,$oid]);
         restore_order_stock($pdo,$oid);
         $pdo->commit();
-        log_act("order {$ord['order_no']}: cancelled by customer");
+        log_act("order {$ord['order_no']}: $rejectReason");
         flash("Order {$ord['order_no']} has been cancelled.");
       }
     }catch(PDOException $x){
@@ -156,6 +160,15 @@ if($u && !$lookup){
       $os[]=$cand;
     }
   }
+}
+
+$trackedList=$found ? [$found] : $os;
+$pollState=array_map(fn($o)=>['id'=>(int)$o['id'],'status'=>$o['status'],'pay'=>$o['payment_status'],'rider'=>$o['rider_name']??''],$trackedList);
+$pollHash=md5(json_encode($pollState));
+if(isset($_GET['poll'])){
+  header('Content-Type: application/json; charset=utf-8');
+  echo json_encode(['hash'=>$pollHash,'count'=>count($trackedList)]);
+  exit;
 }
 
 $flowBase=['pending'=>'Pending','confirmed'=>'Accepted','preparing'=>'Preparing','ready'=>'Ready','completed'=>'Completed'];
@@ -341,6 +354,7 @@ head('My Orders',true); ?>
       <input type="hidden" name="order_id" id="cm-order-id" value="">
       <input type="hidden" name="token" id="cm-order-token" value="">
       <input type="hidden" name="return_order" id="cm-return-order" value="">
+      <input type="hidden" name="reason" id="cm-cancel-reason" value="">
       <button type="button" id="cancel-modal-keep" class="nav-action rounded-xl border border-line bg-white px-4 py-2.5 text-sm font-medium text-ink hover:bg-soft">Keep Order</button>
       <button type="submit" class="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700 transition shadow-sm"><?=icon('x-circle','w-4 h-4')?> Yes, Cancel Order</button>
     </form>
@@ -356,6 +370,7 @@ head('My Orders',true); ?>
   var idEl=document.getElementById('cm-order-id');
   var tokEl=document.getElementById('cm-order-token');
   var retEl=document.getElementById('cm-return-order');
+  var reasonEl=document.getElementById('cm-cancel-reason');
 
   function closeCancelModal(){
     if(!modal) return;
@@ -372,6 +387,7 @@ head('My Orders',true); ?>
       idEl.value=btn.dataset.orderId||'';
       tokEl.value=btn.dataset.orderToken||'';
       retEl.value=btn.dataset.returnOrder||'';
+      if(reasonEl) reasonEl.value='';
       modal.querySelectorAll('input[name="cancel_reason_choice"]').forEach(function(r){ r.checked=false; });
       modal.classList.remove('hidden');
       modal.classList.add('flex');
@@ -380,6 +396,12 @@ head('My Orders',true); ?>
     });
   });
 
+  if(modal && reasonEl){
+    modal.querySelectorAll('input[name="cancel_reason_choice"]').forEach(function(r){
+      r.addEventListener('change',function(){ if(r.checked) reasonEl.value=r.value; });
+    });
+  }
+
   var closeBtn=document.getElementById('cancel-modal-close');
   var keepBtn=document.getElementById('cancel-modal-keep');
   if(closeBtn) closeBtn.addEventListener('click', closeCancelModal);
@@ -387,13 +409,24 @@ head('My Orders',true); ?>
   if(modal) modal.addEventListener('click',function(e){ if(e.target===modal) closeCancelModal(); });
   document.addEventListener('keydown',function(e){ if(e.key==='Escape' && modal && !modal.classList.contains('hidden')) closeCancelModal(); });
 
-  // Refresh order status quietly every 20s only if user isn't typing or viewing the cancel modal
-  setInterval(function(){
-    var a=document.activeElement;
-    if(a && (a.tagName==='INPUT'||a.tagName==='TEXTAREA')) return;
-    if(modal && !modal.classList.contains('hidden')) return;
-    window.location.reload();
-  }, 20000);
+  // Smart JSON polling every 15s: only refreshes when an order's status or payment actually changes
+  var currentHash=<?=json_encode($pollHash)?>;
+  var hasTracked=<?=count($trackedList)>0?'true':'false'?>;
+  if(hasTracked){
+    var pollUrl=window.location.pathname+(window.location.search?window.location.search+'&poll=1':'?poll=1');
+    setInterval(function(){
+      fetch(pollUrl,{cache:'no-store'})
+        .then(function(r){ return r.ok ? r.json() : null; })
+        .then(function(data){
+          if(!data || data.hash===currentHash) return;
+          var a=document.activeElement;
+          if(a && (a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.tagName==='SELECT')) return;
+          if(modal && !modal.classList.contains('hidden')) return;
+          window.location.reload();
+        })
+        .catch(function(){});
+    }, 15000);
+  }
 })();
 </script>
 <?php foot();
