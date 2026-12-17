@@ -1,0 +1,307 @@
+{
+  "info": {
+    "_postman_id": "a7f14b88-5c0c-4a31-9d2a-8c3e12f1a901",
+    "name": "Galleta Café — API Checker Collection",
+    "description": "Complete Postman API test suite for Galleta Café (Health, Menu, Search, Tiered Promos, Auth, Cart, Orders, and Staff Stats). Import alongside galleta-cafe-local.postman_environment.json and click Run Collection.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Health Check",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Healthy JSON payload & DB connected', () => {",
+              "  const d = pm.response.json();",
+              "  pm.expect(d.ok).to.eql(true);",
+              "  pm.expect(d.status).to.eql('healthy');",
+              "  pm.expect(d.database.connected).to.eql(true);",
+              "  pm.expect(d.database.tables_count).to.be.at.least(18);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base_url}}/api/health.php"
+      }
+    },
+    {
+      "name": "2. Menu — List All Products",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Returns categories and products', () => {",
+              "  const d = pm.response.json();",
+              "  pm.expect(d.ok).to.eql(true);",
+              "  pm.expect(d.products).to.be.an('array').that.is.not.empty;",
+              "  pm.expect(d.categories).to.be.an('array').that.is.not.empty;",
+              "  pm.environment.set('sample_product_id', d.products[0].id);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base_url}}/api/menu.php"
+      }
+    },
+    {
+      "name": "3. Menu — Partial Search (?q=spa)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Partial query \"spa\" matches Spanish Latte', () => {",
+              "  const d = pm.response.json();",
+              "  pm.expect(d.ok).to.eql(true);",
+              "  pm.expect(d.products.some(p => p.name.toLowerCase().includes('spanish'))).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base_url}}/api/menu.php?q=spa"
+      }
+    },
+    {
+      "name": "4. Promos — List Active Public Promos",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Returns promo list and tiered rules', () => {",
+              "  const d = pm.response.json();",
+              "  pm.expect(d.ok).to.eql(true);",
+              "  pm.expect(d.rules.low_tier_max_percent).to.eql(10);",
+              "  pm.expect(d.rules.high_tier_max_percent).to.eql(20);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base_url}}/api/promos.php"
+      }
+    },
+    {
+      "name": "5. Promos — Validate WELCOME10 on ₱120 (Pass 10% Low Tier)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('WELCOME10 grants ₱12 off ₱120', () => {",
+              "  const d = pm.response.json();",
+              "  pm.expect(d.valid).to.eql(true);",
+              "  pm.expect(d.discount).to.eql(12);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"code\":\"WELCOME10\",\"subtotal\":120}" },
+        "url": "{{base_url}}/api/promos.php"
+      }
+    },
+    {
+      "name": "6. Promos — Reject >10% (QA15) on ₱150 (Tier Guard)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 422 Unprocessable Entity', () => pm.response.to.have.status(422));",
+              "pm.test('Tier validation blocks >10% under ₱200', () => {",
+              "  const d = pm.response.json();",
+              "  pm.expect(d.valid).to.eql(false);",
+              "  pm.expect(d.error).to.include('10%');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"code\":\"QA15\",\"subtotal\":150}" },
+        "url": "{{base_url}}/api/promos.php"
+      }
+    },
+    {
+      "name": "7. Auth — Login as Admin",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Authenticated as admin', () => {",
+              "  const d = pm.response.json();",
+              "  pm.expect(d.authenticated).to.eql(true);",
+              "  pm.expect(d.user.role).to.eql('admin');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"action\":\"login\",\"email\":\"{{admin_email}}\",\"password\":\"{{admin_password}}\"}" },
+        "url": "{{base_url}}/api/auth.php"
+      }
+    },
+    {
+      "name": "8. Auth — Check Current Session",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Session persists authenticated user', () => {",
+              "  const d = pm.response.json();",
+              "  pm.expect(d.authenticated).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base_url}}/api/auth.php"
+      }
+    },
+    {
+      "name": "9. Cart — Add Item & Check Subtotal",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Cart count & subtotal updated', () => {",
+              "  const d = pm.response.json();",
+              "  pm.expect(d.ok).to.eql(true);",
+              "  pm.expect(d.count).to.be.at.least(1);",
+              "  pm.expect(d.subtotal).to.be.above(0);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"action\":\"add\",\"product_id\":1,\"qty\":1}" },
+        "url": "{{base_url}}/api/cart.php"
+      }
+    },
+    {
+      "name": "10. Cart — Clear Cart",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Cart cleared to 0 items', () => {",
+              "  const d = pm.response.json();",
+              "  pm.expect(d.count).to.eql(0);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": "{{base_url}}/api/cart.php"
+      }
+    },
+    {
+      "name": "11. Orders — List Recent Orders (Authenticated)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Returns orders array', () => {",
+              "  const d = pm.response.json();",
+              "  pm.expect(d.ok).to.eql(true);",
+              "  pm.expect(d.orders).to.be.an('array');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base_url}}/api/orders.php?limit=10"
+      }
+    },
+    {
+      "name": "12. Stats — Live Admin Dashboard KPIs",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Returns dashboard metrics', () => {",
+              "  const d = pm.response.json();",
+              "  pm.expect(d.ok).to.eql(true);",
+              "  pm.expect(d.metrics).to.have.property('paid_sales_today');",
+              "  pm.expect(d.metrics).to.have.property('orders_today');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base_url}}/api/stats.php"
+      }
+    }
+  ]
+}

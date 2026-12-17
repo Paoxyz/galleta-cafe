@@ -62,6 +62,7 @@ function head($title,$minimal=false){
     $links[]=['admin/feedback.php','Reviews'];
     $links[]=['admin/settings.php','Settings'];
     $links[]=['admin/activity.php','Activity'];
+    $links[]=['admin/api-checker.php','API Checker'];
   }
   $cartCount=cart_count();
   $scriptPath=ltrim(str_replace($b,'',(string)($_SERVER['SCRIPT_NAME']??'')),'/');
